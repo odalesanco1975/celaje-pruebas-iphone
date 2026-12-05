@@ -5,6 +5,7 @@
 //   2) safaridriver (WebDriver de Apple) con el simulador: tocar pestañas, abrir hojas y leer errores.
 import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 
 const URL = process.env.URL || 'https://celaje.app/app/';
 const DISP = process.env.DISPOSITIVO || 'iPhone 16';
@@ -209,16 +210,22 @@ if (PRUEBAS.includes('instalada')) {
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
   const apLog = fs.openSync(`${OUT}/appium.log`, 'w');
-  const ap = spawn('appium', ['--port', '4723', '--log-level', 'warn'], { stdio: ['ignore', apLog, apLog] });
+  const ap = spawn('appium', ['--port', '4723', '--log-level', 'info'], { stdio: ['ignore', apLog, apLog] });
   let apOk = false;
   for (let i = 0; i < 60 && !apOk; i++) { await sleep(2000); try { apOk = (await fetch('http://127.0.0.1:4723/status')).ok; } catch { } }
   log('Appium:', apOk ? 'listo' : 'NO arranca (ver appium.log)');
-  const A = async (method, path, body) => {
-    const r = await fetch(`http://127.0.0.1:4723${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(j).slice(0, 300)}`);
-    return j.value;
-  };
+  // (con node:http y sin límite de tiempo: fetch corta a los 5 min y la primera sesión tarda más, compilando
+  // WebDriverAgent; así falló el 05/12)
+  const A = (method, path, body) => new Promise((res, rej) => {
+    const data = body ? JSON.stringify(body) : null;
+    const req = http.request({ host: '127.0.0.1', port: 4723, path, method, headers: data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {} }, r => {
+      let t = ''; r.setEncoding('utf8'); r.on('data', c => t += c);
+      r.on('end', () => { let j = {}; try { j = JSON.parse(t); } catch { } if (r.statusCode >= 400) rej(new Error(`${method} ${path}: ${r.statusCode} ${t.slice(0, 300)}`)); else res(j.value); });
+    });
+    req.setTimeout(0); req.on('error', rej);
+    if (data) req.write(data);
+    req.end();
+  });
   let s = null;
   if (apOk) {
     await abrir(URL); await sleep(15000);
@@ -226,6 +233,7 @@ if (PRUEBAS.includes('instalada')) {
       log('Creando la sesión (la primera vez compila WebDriverAgent, varios minutos)…');
       const v = await A('POST', '/session', { capabilities: { alwaysMatch: {
         platformName: 'iOS', 'appium:automationName': 'XCUITest', 'appium:udid': UDID, 'appium:bundleId': 'com.apple.mobilesafari',
+        'appium:platformVersion': ver(RT).join('.'), 'appium:deviceName': DISP,
         'appium:noReset': true, 'appium:newCommandTimeout': 900, 'appium:wdaLaunchTimeout': 900000, 'appium:wdaConnectionTimeout': 900000
       } } });
       s = v.sessionId || v.sessionId; log('Sesión de Appium:', s);

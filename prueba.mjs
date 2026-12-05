@@ -189,7 +189,7 @@ if (PRUEBAS.includes('navegadores')) {
     };
     for (const [nombre, ua] of NAVS) {
       log('-', nombre);
-      if (lanzar(ua, portada, '')) { await sleep(9000); captura(`${nombre}-1-portada`); }
+      if (lanzar(ua, portada, '')) { await sleep(16000); captura(`${nombre}-1-portada`); }
       if (lanzar(ua, portada, '#bIphone')) { await sleep(20000); captura(`${nombre}-2-ficha`); }
       if (lanzar(ua, portada, '#bIphone;.wf-instalar')) { await sleep(26000); captura(`${nombre}-3-guia`); }
     }

@@ -3,7 +3,7 @@
 // Dos formas de manejar Safari:
 //   1) simctl: abrir la dirección y hacer capturas de la pantalla entera (siempre funciona, sin tocar nada);
 //   2) safaridriver (WebDriver de Apple) con el simulador: tocar pestañas, abrir hojas y leer errores.
-import { execSync, spawn } from 'node:child_process';
+import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 
 const URL = process.env.URL || 'https://celaje.app/app/';
@@ -62,7 +62,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p !== 'inicio');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -150,6 +150,42 @@ if (necesitaWD) {
     try { await wd('DELETE', `/session/${sid}`); } catch { }
   }
   drv.kill();
+}
+
+// ---------- 3) Otros navegadores: la mini app (navegador/) con el motor de Safari y el agente de cada navegador ----------
+// En el simulador no hay App Store: Chrome, Edge o Firefox no se pueden instalar. Lo que cambia para la web es cómo se
+// presenta cada uno (agente de usuario), así que se ve lo que la web enseña en cada uno: portada → ficha → guía.
+if (PRUEBAS.includes('navegadores')) {
+  log('\n== Otros navegadores (mini app con el motor de Safari) ==');
+  const app = 'build/Navegador.app';
+  fs.mkdirSync(app, { recursive: true });
+  const ok = sh('xcrun --sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator -O navegador/App.swift -o build/Navegador.app/Navegador') !== null;
+  fs.copyFileSync('navegador/Info.plist', `${app}/Info.plist`);
+  sh(`codesign -s - --force "${app}"`);
+  if (!ok || sh(`xcrun simctl install "${UDID}" "${app}"`) === null) log('No se pudo compilar o instalar la mini app');
+  else {
+    const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    const NAVS = [
+      ['chrome', `${IOS} CriOS/143.0.7499.108 Mobile/15E148 Safari/604.1`],
+      ['edge', `${IOS} EdgiOS/143.0.3650.75 Version/26.0 Mobile/15E148 Safari/605.1.15`],
+      ['firefox', `${IOS} FxiOS/146.0 Mobile/15E148 Safari/605.1.15`],
+      ['duckduckgo', `${IOS} Version/26.0 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15`],
+      ['opera', `${IOS} Version/26.0 Mobile/15E148 OPT/5.6.0 Safari/604.1`],
+      ['instagram', `${IOS} Mobile/15E148 Instagram 410.0.0.0 (iPhone18,1; iOS 26_5; es_ES; es; scale=3.00; 1206x2622)`]
+    ];
+    const portada = new globalThis.URL(URL).origin + '/';
+    const lanzar = (ua, url, tocar) => {
+      try { execFileSync('xcrun', ['simctl', 'launch', '--terminate-running-process', UDID, 'es.celaje.pruebas.navegador', '-ua', ua, '-url', url, '-tocar', tocar], { stdio: 'ignore' }); return true; }
+      catch (e) { log('  no se pudo abrir la mini app:', e.message.slice(0, 200)); return false; }
+    };
+    for (const [nombre, ua] of NAVS) {
+      log('-', nombre);
+      if (lanzar(ua, portada, '')) { await sleep(9000); captura(`${nombre}-1-portada`); }
+      if (lanzar(ua, portada, '#bIphone')) { await sleep(20000); captura(`${nombre}-2-ficha`); }
+      if (lanzar(ua, portada, '#bIphone;.wf-instalar')) { await sleep(26000); captura(`${nombre}-3-guia`); }
+    }
+    sh(`xcrun simctl terminate "${UDID}" es.celaje.pruebas.navegador`, true);
+  }
 }
 
 fs.writeFileSync(`${OUT}/informe.txt`, informe.join('\n') + '\n');

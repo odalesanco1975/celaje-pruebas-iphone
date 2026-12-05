@@ -119,6 +119,9 @@ if (necesitaWD) {
       const aviso = await js(`const b = document.querySelector('.wu-ok'); if (b) { b.click(); return true; } return false;`);
       log('Aviso de ubicación:', aviso ? 'tocado «Continuar» (ubicación simulada: Leioa)' : 'no salió');
       await sleep(15000);
+      // Cerrar lo que salga la primera vez (Novedades de la versión, recorrido guiado…) para que se vean las pestañas
+      const cerrarHojas = () => js(`let n = 0; for (const b of document.querySelectorAll('.sheet:not([hidden]) [data-close]')) { if (b.offsetParent) { b.click(); n++; } } return n;`);
+      for (let k = 0; k < 3; k++) { const c = await cerrarHojas(); if (!c) break; log('Hojas cerradas al empezar:', c); await sleep(1200); }
       // Errores de la página: se recogen desde aquí (los de antes los manda la propia web al servidor)
       await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); addEventListener('unhandledrejection', e => window.__err.push('promesa: ' + String(e.reason))); return true;`);
       const info = await js(`return { ua: navigator.userAgent, ancho: innerWidth, alto: innerHeight, html: document.documentElement.className, version: (window.CELAJE_WEB_BUILD || {}).version, build: (window.CELAJE_WEB_BUILD || {}).build, standalone: !!navigator.standalone };`);
@@ -132,6 +135,7 @@ if (necesitaWD) {
         for (const t of tabs) {
           await js(`document.querySelector('button[data-tab="' + arguments[0] + '"]').click(); return true;`, [t]);
           await sleep(t === 'mapa' || t === 'camaras' ? 9000 : 5000);
+          if (await cerrarHojas()) await sleep(1000);
           captura('pestana-' + t);
         }
         await js(`document.querySelector('button[data-tab="hoy"]').click(); return true;`);

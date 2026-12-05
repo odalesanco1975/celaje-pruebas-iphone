@@ -201,5 +201,87 @@ if (PRUEBAS.includes('navegadores')) {
   }
 }
 
+// ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
+// Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
+// Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
+if (PRUEBAS.includes('instalada')) {
+  log('\n== Instalada (Appium) ==');
+  sh('npm install -g appium@latest > /dev/null 2>&1');
+  sh('appium driver install xcuitest > /dev/null 2>&1');
+  const apLog = fs.openSync(`${OUT}/appium.log`, 'w');
+  const ap = spawn('appium', ['--port', '4723', '--log-level', 'warn'], { stdio: ['ignore', apLog, apLog] });
+  let apOk = false;
+  for (let i = 0; i < 60 && !apOk; i++) { await sleep(2000); try { apOk = (await fetch('http://127.0.0.1:4723/status')).ok; } catch { } }
+  log('Appium:', apOk ? 'listo' : 'NO arranca (ver appium.log)');
+  const A = async (method, path, body) => {
+    const r = await fetch(`http://127.0.0.1:4723${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(j).slice(0, 300)}`);
+    return j.value;
+  };
+  let s = null;
+  if (apOk) {
+    await abrir(URL); await sleep(15000);
+    try {
+      log('Creando la sesión (la primera vez compila WebDriverAgent, varios minutos)…');
+      const v = await A('POST', '/session', { capabilities: { alwaysMatch: {
+        platformName: 'iOS', 'appium:automationName': 'XCUITest', 'appium:udid': UDID, 'appium:bundleId': 'com.apple.mobilesafari',
+        'appium:noReset': true, 'appium:newCommandTimeout': 900, 'appium:wdaLaunchTimeout': 900000, 'appium:wdaConnectionTimeout': 900000
+      } } });
+      s = v.sessionId || v.sessionId; log('Sesión de Appium:', s);
+    } catch (e) { log('No se pudo abrir la sesión de Appium:', e.message); }
+  }
+  if (s) {
+    let np = 0;
+    const pantalla = async nombre => { try { fs.writeFileSync(`${OUT}/pantalla-${++np}-${nombre}.xml`, await A('GET', `/session/${s}/source`)); } catch (e) { log('  (sin pantalla:', e.message.slice(0, 100) + ')'); } };
+    const exec = (script, args = {}) => A('POST', `/session/${s}/execute/sync`, { script, args: [args] });
+    // Tocar el primer elemento cuyo nombre/etiqueta sea uno de estos (o lo contenga, con «~» delante)
+    const tocar = async (nombres, espera = 15000) => {
+      const q = nombres.map(n => n.startsWith('~') ? `label CONTAINS[c] '${n.slice(1)}' OR name CONTAINS[c] '${n.slice(1)}'` : `label == '${n}' OR name == '${n}'`).join(' OR ');
+      const t0 = Date.now();
+      while (Date.now() - t0 < espera) {
+        try {
+          const els = await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: `(${q}) AND visible == 1` });
+          if (els.length) { const id = Object.values(els[0])[0]; await A('POST', `/session/${s}/element/${id}/click`, {}); log('  tocado:', nombres[0]); return true; }
+        } catch { }
+        await sleep(1000);
+      }
+      log('  NO encontrado:', nombres.join(' / ')); return false;
+    };
+    try {
+      await pantalla('safari');
+      // iOS 26: Compartir puede estar en la barra o dentro del menú «···»
+      if (!await tocar(['Compartir', 'Share'], 5000)) { await tocar(['Más', 'More', '~menú', 'Page Menu', 'TabOverviewButton']); await sleep(1500); await pantalla('menu'); await tocar(['Compartir', 'Share']); }
+      await sleep(2500); await pantalla('compartir'); captura('compartir');
+      if (!await tocar(['Añadir a pantalla de inicio', 'Add to Home Screen'], 6000)) {
+        await exec('mobile: swipe', { direction: 'up' }); await sleep(1500);
+        if (!await tocar(['Añadir a pantalla de inicio', 'Add to Home Screen'], 6000)) { await tocar(['Ver más', 'View More', '~más']); await sleep(1500); await tocar(['Añadir a pantalla de inicio', 'Add to Home Screen']); }
+      }
+      await sleep(2500); await pantalla('anadir'); captura('anadir');
+      // El interruptor «Abrir como app web» (iOS 26): activarlo si está apagado
+      try {
+        const sw = await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: "type == 'XCUIElementTypeSwitch'" });
+        for (const e of sw) { const id = Object.values(e)[0]; const val = await A('GET', `/session/${s}/element/${id}/attribute/value`); log('  interruptor:', val); if (val === '0') await A('POST', `/session/${s}/element/${id}/click`, {}); }
+      } catch (e) { log('  interruptor:', e.message.slice(0, 120)); }
+      await tocar(['Añadir', 'Add']);
+      await sleep(3000);
+      await exec('mobile: pressButton', { name: 'home' }); await sleep(3000);
+      await pantalla('inicio'); captura('pantalla-de-inicio');
+      await exec('mobile: activateApp', { bundleId: 'com.apple.springboard' }).catch(() => { });
+      if (await tocar(['Celaje'], 10000)) {
+        await sleep(20000); captura('instalada-1');
+        await pantalla('instalada');
+        // Aviso de ubicación propio y después la pregunta del sistema
+        if (await tocar(['Continuar'], 8000)) { await sleep(2500); captura('instalada-permiso'); await tocar(['Permitir al usarse la app', 'Permitir una vez', 'Permitir', 'Allow While Using App', 'Allow'], 6000); }
+        await sleep(15000); captura('instalada-2');
+        await tocar(['No, gracias'], 3000); await sleep(2000);
+        for (const t of ['Días', 'Mapa']) { if (await tocar([t], 4000)) { await sleep(6000); captura('instalada-' + t); } }
+      }
+    } catch (e) { log('Fallo en la instalación:', e.message); captura('fallo-instalada'); await pantalla('fallo'); }
+    try { await A('DELETE', `/session/${s}`); } catch { }
+  }
+  ap.kill();
+}
+
 fs.writeFileSync(`${OUT}/informe.txt`, informe.join('\n') + '\n');
 log('\nHecho.');

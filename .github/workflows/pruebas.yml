@@ -27,7 +27,7 @@ jobs:
     runs-on: ${{ inputs.mac }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Versiones
         run: |
           sw_vers
@@ -43,7 +43,7 @@ jobs:
         run: node prueba.mjs
       - name: Guardar capturas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: capturas
           path: capturas/

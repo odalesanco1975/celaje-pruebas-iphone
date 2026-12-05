@@ -31,17 +31,31 @@ if (!UDID) { // si no está ese modelo, el primer iPhone del iOS más nuevo
 }
 if (!UDID) { log('No hay simuladores de iPhone'); fs.writeFileSync(`${OUT}/informe.txt`, informe.join('\n')); process.exit(1); }
 log('Simulador:', DISP, RT.replace(/.*SimRuntime\./, ''), UDID);
+// En castellano y con hora de España (antes de arrancarlo: se lee al arrancar)
+const prefs = `${process.env.HOME}/Library/Developer/CoreSimulator/Devices/${UDID}/data/Library/Preferences/.GlobalPreferences.plist`;
+sh(`defaults write "${prefs}" AppleLanguages -array es-ES`);
+sh(`defaults write "${prefs}" AppleLocale -string es_ES`);
 sh(`xcrun simctl boot "${UDID}"`, true);
 sh(`xcrun simctl bootstatus "${UDID}" -b`);
 sh(`xcrun simctl status_bar "${UDID}" override --time 9:41 --batteryLevel 100 --cellularBars 4`, true);
 sh(`xcrun simctl location "${UDID}" set ${LAT},${LON}`);
 sh(`xcrun simctl privacy "${UDID}" grant location com.apple.mobilesafari`, true);
-await sleep(5000);
+// Recién arrancado, el iPhone tarda en estar listo (la primera vez falló «openurl» por tiempo): esperar y abrir Safari
+await sleep(45000);
+sh(`xcrun simctl launch "${UDID}" com.apple.mobilesafari`);
+await sleep(15000);
+const abrir = async url => {
+  for (let i = 1; i <= 3; i++) {
+    if (sh(`xcrun simctl openurl "${UDID}" "${url}"`) !== null) return true;
+    log('  reintento', i); await sleep(20000);
+  }
+  return false;
+};
 
 // ---------- 1) Con simctl: abrir y mirar ----------
 if (PRUEBAS.includes('inicio')) {
   log('\n== Inicio (abrir la dirección en Safari) ==');
-  sh(`xcrun simctl openurl "${UDID}" "${URL}"`);
+  await abrir(URL);
   await sleep(8000); captura('safari-cargando');
   await sleep(15000); captura('safari-inicio');
   await sleep(10000); captura('safari-inicio-2');
@@ -51,10 +65,19 @@ if (PRUEBAS.includes('inicio')) {
 const necesitaWD = PRUEBAS.some(p => p !== 'inicio');
 if (necesitaWD) {
   log('\n== safaridriver ==');
-  const drv = spawn('safaridriver', ['-p', '4444'], { stdio: 'ignore' });
-  await sleep(3000);
+  const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
+  const drv = spawn('safaridriver', ['-p', '4444', '--diagnose'], { stdio: ['ignore', drvLog, drvLog] });
+  drv.on('exit', c => log('safaridriver terminó con código', c));
+  let listo = false;
+  for (let i = 0; i < 30 && !listo; i++) {
+    await sleep(1000);
+    for (const h of ['127.0.0.1', 'localhost']) {
+      try { const r = await fetch(`http://${h}:4444/status`); if (r.ok) { listo = h; log('safaridriver listo en', h, JSON.stringify(await r.json()).slice(0, 200)); break; } } catch { }
+    }
+  }
+  if (!listo) log('safaridriver no responde (ver safaridriver.log)');
   const wd = async (method, path, body) => {
-    const r = await fetch(`http://127.0.0.1:4444${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(`http://${listo || '127.0.0.1'}:4444${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(j).slice(0, 400)}`);
     return j.value;

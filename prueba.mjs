@@ -282,7 +282,18 @@ if (PRUEBAS.includes('instalada')) {
       await exec('mobile: pressButton', { name: 'home' }); await sleep(3000);
       await pantalla('inicio'); captura('pantalla-de-inicio');
       await exec('mobile: activateApp', { bundleId: 'com.apple.springboard' }).catch(() => { });
-      if (await tocar(['Celaje'], 10000)) {
+      // El icono nuevo queda en la segunda página (el 05/12 estaba ahí, con visible="false"): pasar de página y tocar el
+      // icono visible
+      let icono = false;
+      for (let pg = 0; pg < 3 && !icono; pg++) {
+        try {
+          const els = await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: "type == 'XCUIElementTypeIcon' AND name == 'Celaje' AND visible == 1" });
+          if (els.length) { await A('POST', `/session/${s}/element/${Object.values(els[0])[0]}/click`, {}); icono = true; log('  tocado el icono de Celaje (página ' + (pg + 1) + ')'); break; }
+        } catch { }
+        await exec('mobile: swipe', { direction: 'left' }).catch(() => { }); await sleep(1500);
+      }
+      if (!icono) { captura('sin-icono'); await pantalla('sin-icono'); log('  NO se encontró el icono visible de Celaje'); }
+      if (icono) {
         await sleep(20000); captura('instalada-1');
         await pantalla('instalada');
         // Aviso de ubicación propio y después la pregunta del sistema

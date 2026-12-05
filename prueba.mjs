@@ -82,11 +82,15 @@ if (necesitaWD) {
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(j).slice(0, 400)}`);
     return j.value;
   };
+  // Safari tiene que estar ya abierto con una página (sin el paso «inicio», la sesión no llegaba a conectar)
+  if (!PRUEBAS.includes('inicio')) { await abrir(URL); await sleep(15000); }
   let sid = null;
-  try {
-    const s = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': UDID } } });
-    sid = s.sessionId; log('Sesión de WebDriver:', sid);
-  } catch (e) { log('No se pudo abrir WebDriver:', e.message); }
+  for (let i = 1; i <= 3 && !sid; i++) {
+    try {
+      const s = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': UDID } } });
+      sid = s.sessionId; log('Sesión de WebDriver:', sid);
+    } catch (e) { log(`No se pudo abrir WebDriver (intento ${i}):`, e.message.slice(0, 300)); await sleep(15000); }
+  }
   if (sid) {
     const js = (code, args = []) => wd('POST', `/session/${sid}/execute/sync`, { script: code, args });
     const jsa = (code, args = []) => wd('POST', `/session/${sid}/execute/async`, { script: code, args });

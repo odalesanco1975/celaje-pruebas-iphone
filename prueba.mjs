@@ -96,7 +96,16 @@ if (necesitaWD) {
       // Primera visita: se marca que la guía de instalación ya se vio (si no, tapa la app) y se recarga
       await ir(URL); await sleep(3000);
       await js(`try { localStorage.setItem('celaje.webInstalar', String(Date.now())); } catch (e) {} return true;`);
-      await ir(URL); await sleep(20000);
+      await ir(URL); await sleep(12000);
+      // Aviso propio de la ubicación (puente_web.js): «Continuar» y después el permiso de Safari
+      const aviso = await js(`const b = document.querySelector('.wu-ok'); if (b) { b.click(); return true; } return false;`);
+      log('Aviso de ubicación:', aviso ? 'tocado «Continuar»' : 'no salió');
+      if (aviso) {
+        await sleep(2500); captura('permiso-safari');
+        try { const t = await wd('GET', `/session/${sid}/alert/text`); log('Pregunta de Safari:', t); await wd('POST', `/session/${sid}/alert/accept`, {}); log('Permiso aceptado por WebDriver'); }
+        catch (e) { log('Sin pregunta que aceptar por WebDriver:', e.message.slice(0, 160)); }
+      }
+      await sleep(15000);
       // Errores de la página: se recogen desde aquí (los de antes los manda la propia web al servidor)
       await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); addEventListener('unhandledrejection', e => window.__err.push('promesa: ' + String(e.reason))); return true;`);
       const info = await js(`return { ua: navigator.userAgent, ancho: innerWidth, alto: innerHeight, html: document.documentElement.className, version: (window.CELAJE_WEB_BUILD || {}).version, build: (window.CELAJE_WEB_BUILD || {}).build, standalone: !!navigator.standalone };`);

@@ -234,6 +234,8 @@ if (PRUEBAS.includes('instalada')) {
       const v = await A('POST', '/session', { capabilities: { alwaysMatch: {
         platformName: 'iOS', 'appium:automationName': 'XCUITest', 'appium:udid': UDID, 'appium:bundleId': 'com.apple.mobilesafari',
         'appium:platformVersion': ver(RT).join('.'), 'appium:deviceName': DISP,
+        // (sin ventana, como el resto: si no, Appium reinicia el simulador para enseñarlo y se le acaba el tiempo)
+        'appium:isHeadless': true, 'appium:simulatorStartupTimeout': 300000,
         'appium:noReset': true, 'appium:newCommandTimeout': 900, 'appium:wdaLaunchTimeout': 900000, 'appium:wdaConnectionTimeout': 900000
       } } });
       s = v.sessionId || v.sessionId; log('Sesión de Appium:', s);

@@ -251,7 +251,8 @@ if (PRUEBAS.includes('instalada')) {
       const t0 = Date.now();
       while (Date.now() - t0 < espera) {
         try {
-          const els = await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: `(${q}) AND visible == 1` });
+          // (sin «visible == 1»: en iOS 26 el atributo no viene y no encontraba nada)
+          const els = await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: q });
           if (els.length) { const id = Object.values(els[0])[0]; await A('POST', `/session/${s}/element/${id}/click`, {}); log('  tocado:', nombres[0]); return true; }
         } catch { }
         await sleep(1000);
@@ -260,8 +261,11 @@ if (PRUEBAS.includes('instalada')) {
     };
     try {
       await pantalla('safari');
-      // iOS 26: Compartir puede estar en la barra o dentro del menú «···»
-      if (!await tocar(['Compartir', 'Share'], 5000)) { await tocar(['Más', 'More', '~menú', 'Page Menu', 'TabOverviewButton']); await sleep(1500); await pantalla('menu'); await tocar(['Compartir', 'Share']); }
+      // iOS 26: la primera vez Safari enseña un consejo encima del «···» (TipView con su xmark): cerrarlo antes
+      await tocar(['xmark.circle.fill'], 3000); await sleep(1000);
+      // Compartir está dentro del menú «···» (botón MoreMenuButton, «Más»)
+      await tocar(['MoreMenuButton']); await sleep(2000); await pantalla('menu'); captura('menu');
+      await tocar(['Compartir', 'Share', 'ShareButton']);
       await sleep(2500); await pantalla('compartir'); captura('compartir');
       if (!await tocar(['Añadir a pantalla de inicio', 'Add to Home Screen'], 6000)) {
         await exec('mobile: swipe', { direction: 'up' }); await sleep(1500);

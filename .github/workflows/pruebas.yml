@@ -1,0 +1,50 @@
+# Pruebas de celaje.app en el Safari de iPhone (simulador oficial de Apple) en un Mac de GitHub Actions.
+# Solo abre la web como cualquier visitante y guarda capturas; no lleva código de Celaje ni claves.
+# Se lanza a mano: gh workflow run pruebas.yml -f url=... -f dispositivo=... -f pruebas=...
+name: Pruebas en iPhone
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Dirección de la app
+        default: https://celaje.app/app/
+      dispositivo:
+        description: Modelo del simulador (nombre de simctl)
+        default: iPhone 16
+      pruebas:
+        description: Qué probar (separado por comas)
+        default: inicio,pestanas,widgets
+      mac:
+        description: Imagen del Mac de GitHub
+        default: macos-26
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versiones
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Activar safaridriver
+        run: sudo safaridriver --enable || true
+      - name: Pruebas
+        env:
+          URL: ${{ inputs.url }}
+          DISPOSITIVO: ${{ inputs.dispositivo }}
+          PRUEBAS: ${{ inputs.pruebas }}
+        run: node prueba.mjs
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: capturas/
+          retention-days: 7

@@ -37,6 +37,12 @@ sh(`defaults write "${prefs}" AppleLanguages -array es-ES`);
 sh(`defaults write "${prefs}" AppleLocale -string es_ES`);
 sh(`xcrun simctl boot "${UDID}"`, true);
 sh(`xcrun simctl bootstatus "${UDID}" -b`);
+// (escribirlo antes de arrancar no bastó: las preguntas del sistema salían en inglés) → con el iPhone encendido y reiniciar
+sh(`xcrun simctl spawn "${UDID}" defaults write -g AppleLanguages -array es-ES`);
+sh(`xcrun simctl spawn "${UDID}" defaults write -g AppleLocale -string es_ES`);
+sh(`xcrun simctl shutdown "${UDID}"`, true);
+sh(`xcrun simctl boot "${UDID}"`, true);
+sh(`xcrun simctl bootstatus "${UDID}" -b`);
 sh(`xcrun simctl status_bar "${UDID}" override --time 9:41 --batteryLevel 100 --cellularBars 4`, true);
 sh(`xcrun simctl location "${UDID}" set ${LAT},${LON}`);
 sh(`xcrun simctl privacy "${UDID}" grant location com.apple.mobilesafari`, true);
@@ -101,14 +107,17 @@ if (necesitaWD) {
       await ir(URL); await sleep(3000);
       await js(`try { localStorage.setItem('celaje.webInstalar', String(Date.now())); } catch (e) {} return true;`);
       await ir(URL); await sleep(12000);
-      // Aviso propio de la ubicación (puente_web.js): «Continuar» y después el permiso de Safari
+      // Ubicación: la pregunta de Safari es del sistema y WebDriver no la puede contestar (comprobado el 05/12), así que la
+      // página recibe Leioa sin preguntar; después, «Continuar» en el aviso propio (puente_web.js)
+      await js(`const pos = { coords: { latitude: ${LAT}, longitude: ${LON}, accuracy: 20, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
+        const g = navigator.geolocation;
+        g.getCurrentPosition = ok => setTimeout(() => ok(pos), 300);
+        g.watchPosition = ok => { setTimeout(() => ok(pos), 300); return 1; };
+        g.clearWatch = () => {};
+        if (navigator.permissions) { const q = navigator.permissions.query.bind(navigator.permissions); navigator.permissions.query = d => d && d.name === 'geolocation' ? Promise.resolve({ state: 'granted', onchange: null, addEventListener() {}, removeEventListener() {} }) : q(d); }
+        return true;`);
       const aviso = await js(`const b = document.querySelector('.wu-ok'); if (b) { b.click(); return true; } return false;`);
-      log('Aviso de ubicación:', aviso ? 'tocado «Continuar»' : 'no salió');
-      if (aviso) {
-        await sleep(2500); captura('permiso-safari');
-        try { const t = await wd('GET', `/session/${sid}/alert/text`); log('Pregunta de Safari:', t); await wd('POST', `/session/${sid}/alert/accept`, {}); log('Permiso aceptado por WebDriver'); }
-        catch (e) { log('Sin pregunta que aceptar por WebDriver:', e.message.slice(0, 160)); }
-      }
+      log('Aviso de ubicación:', aviso ? 'tocado «Continuar» (ubicación simulada: Leioa)' : 'no salió');
       await sleep(15000);
       // Errores de la página: se recogen desde aquí (los de antes los manda la propia web al servidor)
       await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); addEventListener('unhandledrejection', e => window.__err.push('promesa: ' + String(e.reason))); return true;`);

@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -156,6 +156,61 @@ if (necesitaWD) {
           if (fin) break;
         }
         await js(`const c = document.querySelector('#widgetSheet [data-close]'); if (c) c.click(); return true;`);
+      }
+
+      // ---------- Modo «En marcha» (18/12/2026): Viaje → ruta → «🧪 Simular» (solo en la web de prueba) ----------
+      // Se apunta lo que dice en voz alta (speechSynthesis.speak), si la pantalla se queda encendida (Wake Lock) y lo que
+      // contesta RideStatus; capturas cada ~12 s.
+      if (PRUEBAS.includes('marcha')) {
+        log('\n== En marcha ==');
+        await js(`window.__voz = []; const sp = speechSynthesis.speak.bind(speechSynthesis);
+          speechSynthesis.speak = u => { window.__voz.push(u.text); return sp(u); };
+          window.__wl = []; if (navigator.wakeLock) { const rq = navigator.wakeLock.request.bind(navigator.wakeLock);
+            navigator.wakeLock.request = t => rq(t).then(s => { window.__wl.push('ok'); return s; }, e => { window.__wl.push('error: ' + e.message); throw e; }); }
+          return true;`);
+        const vozInfo = await js(`const v = speechSynthesis.getVoices(); return { total: v.length, es: v.filter(x => /^es/i.test(x.lang)).map(x => x.name + ' (' + x.lang + ')').slice(0, 8), wakeLock: !!navigator.wakeLock };`);
+        log('Voces:', JSON.stringify(vozInfo));
+        const ruta = async (desde, hasta, nombre, segs) => {
+          log(`- ${desde || 'Mi ubicación'} → ${hasta}`);
+          await js(`document.querySelector('button[data-tab="viaje"]').click(); return true;`);
+          await sleep(2500);
+          if (await cerrarHojas()) await sleep(1000);
+          const pon = async (k, q) => {
+            const r = await js(`const f = document.querySelector('#tripFields .trip-field[data-k="' + arguments[0] + '"]'); if (!f) return 'sin campo';
+              const i = f.querySelector('input'); i.focus(); i.value = arguments[1]; i.dispatchEvent(new Event('input', { bubbles: true }));
+              const b = f.querySelector('.trip-sug button'); if (!b) return 'sin sugerencias'; const t = b.textContent; b.click(); return 'elegido ' + t;`, [k, q]);
+            log('  ', k, '→', r); await sleep(600);
+          };
+          if (desde) await pon('from', desde);
+          await pon('to', hasta);
+          await js(`document.getElementById('tripGo').click(); return true;`);
+          let listo = false;
+          for (let i = 0; i < 40 && !listo; i++) { await sleep(1500); listo = await js(`return !!document.getElementById('tripLiveSim') || !!(document.getElementById('tripErr') && !document.getElementById('tripErr').hidden);`); }
+          const res = await js(`const e = document.getElementById('tripErr'); return { error: e && !e.hidden ? e.textContent : null, avisos: [...document.querySelectorAll('#tripRes .trip-warn')].map(x => x.textContent.trim()).slice(0, 6), sim: !!document.getElementById('tripLiveSim'), marcha: !!document.getElementById('tripLive') };`);
+          log('  Resultado de Viaje:', JSON.stringify(res));
+          await js(`const c = document.getElementById('tripResCard'); if (c) c.scrollIntoView(); return true;`);
+          await sleep(1500); captura(`marcha-${nombre}-viaje`);
+          if (!res.sim) { log('  NO sale el botón «🧪 Simular»'); return; }
+          await js(`document.getElementById('tripLiveSim').click(); return true;`);
+          const t0 = Date.now();
+          let k = 0, fin = false;
+          while (Date.now() - t0 < segs * 1000 && !fin) {
+            await sleep(12000);
+            const st = await jsa(`const done = arguments[arguments.length - 1];
+              window.HybridWebView.InvokeDotNet('RideStatus', ['0']).then(s => done({ on: s.on, joined: s.joined, trip: s.trip ? { name: s.trip.name, km: s.trip.km, next: s.trip.next, radarKm: s.trip.radarKm, road: s.trip.road, gas: s.trip.gas && (s.trip.gas.brand + ' ' + s.trip.gas.price) } : null,
+                avisos: (s.alerts || []).map(a => a.title + ': ' + a.text), cabecera: (document.getElementById('rideHead') || {}).textContent }), e => done({ error: String(e) }));`);
+            log(`  [${Math.round((Date.now() - t0) / 1000)} s]`, JSON.stringify(st));
+            captura(`marcha-${nombre}-${++k}`);
+            fin = !st.on;
+          }
+          const voz = await js(`return window.__voz.splice(0);`);
+          log('  Dicho en voz alta:', voz.length ? '\n    ' + voz.join('\n    ') : 'nada');
+          await js(`const b = document.getElementById('rideStop'); if (b && b.offsetParent) b.click(); return true;`);
+          await sleep(2500); captura(`marcha-${nombre}-parado`);
+        };
+        await ruta(null, 'Getxo', 'getxo', 150);
+        await ruta('Madrid', 'A Coruña', 'coruna', 75);
+        log('Pantalla encendida (Wake Lock):', JSON.stringify(await js(`return window.__wl;`)));
       }
 
       const errs = await js(`return window.__err || [];`);

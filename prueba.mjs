@@ -217,7 +217,8 @@ if (necesitaWD) {
 
       // ---------- Cielo de día (18/12/2026): tarjeta en Cielo y visor de los montes ----------
       // El simulador no tiene brújula ni cámara: para ver los nombres de los montes «apuntando», se mandan a la página
-      // eventos de orientación como los de un iPhone de pie mirando hacia Gorbeia (sureste desde Leioa).
+      // eventos de orientación como los de un iPhone de pie mirando hacia Gorbeia (sureste desde Leioa). (Safari no deja
+      // crear DeviceOrientationEvent: «Illegal constructor»; se manda un Event con alpha, beta y gamma puestos)
       if (PRUEBAS.includes('diurno')) {
         log('\n== Cielo de día ==');
         await js(`document.querySelector('button[data-tab="cielo"]').click(); return true;`);
@@ -244,7 +245,7 @@ if (necesitaWD) {
           await js(`document.body.click(); return true;`);
           const t0 = Date.now();
           while (Date.now() - t0 < 2500) {
-            await js(`for (const t of ['deviceorientation', 'deviceorientationabsolute']) { const e = new DeviceOrientationEvent(t, { alpha: arguments[0], beta: arguments[1], gamma: 0, absolute: false }); window.dispatchEvent(e); } return true;`, [alpha, beta]);
+            await js(`for (const t of ['deviceorientation', 'deviceorientationabsolute']) { const e = new Event(t); for (const [k, v] of Object.entries({ alpha: arguments[0], beta: arguments[1], gamma: 0, absolute: false })) Object.defineProperty(e, k, { value: v }); window.dispatchEvent(e); } return true;`, [alpha, beta]);
             await sleep(120);
           }
           await sleep(800); captura('diurno-apuntando-' + nombre); await shotWeb('diurno-apuntando-' + nombre);

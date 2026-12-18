@@ -183,10 +183,12 @@ if (necesitaWD) {
           };
           if (desde) await pon('from', desde);
           await pon('to', hasta);
-          await js(`document.getElementById('tripGo').click(); return true;`);
+          // (sin el resultado anterior: si no, se tocaba el «Simular» de la ruta de antes)
+          await js(`const o = document.getElementById('tripLiveSim'); if (o) o.remove(); document.getElementById('tripGo').click(); return true;`);
           let listo = false;
-          for (let i = 0; i < 40 && !listo; i++) { await sleep(1500); listo = await js(`return !!document.getElementById('tripLiveSim') || !!(document.getElementById('tripErr') && !document.getElementById('tripErr').hidden);`); }
-          const res = await js(`const e = document.getElementById('tripErr'); return { error: e && !e.hidden ? e.textContent : null, avisos: [...document.querySelectorAll('#tripRes .trip-warn')].map(x => x.textContent.trim()).slice(0, 6), sim: !!document.getElementById('tripLiveSim'), marcha: !!document.getElementById('tripLive') };`);
+          // («Calculando la ruta y el tiempo…» sale en el mismo sitio que los errores: eso no es terminar)
+          for (let i = 0; i < 60 && !listo; i++) { await sleep(1500); listo = await js(`const e = document.getElementById('tripErr'); return !!document.getElementById('tripLiveSim') || !!(e && !e.hidden && !/^Calculando/.test(e.textContent));`); }
+          const res = await js(`const e = document.getElementById('tripErr'); return { error: e && !e.hidden && !/^Calculando/.test(e.textContent) ? e.textContent : null, avisos: [...document.querySelectorAll('#tripRes .trip-warn')].map(x => x.textContent.trim()).slice(0, 6), sim: !!document.getElementById('tripLiveSim'), marcha: !!document.getElementById('tripLive') };`);
           log('  Resultado de Viaje:', JSON.stringify(res));
           await js(`const c = document.getElementById('tripResCard'); if (c) c.scrollIntoView(); return true;`);
           await sleep(1500); captura(`marcha-${nombre}-viaje`);

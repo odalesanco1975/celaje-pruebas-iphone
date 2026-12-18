@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -213,6 +213,45 @@ if (necesitaWD) {
         await ruta(null, 'Getxo', 'getxo', 150);
         await ruta('Madrid', 'A Coruña', 'coruna', 75);
         log('Pantalla encendida (Wake Lock):', JSON.stringify(await js(`return window.__wl;`)));
+      }
+
+      // ---------- Cielo de día (18/12/2026): tarjeta en Cielo y visor de los montes ----------
+      // El simulador no tiene brújula ni cámara: para ver los nombres de los montes «apuntando», se mandan a la página
+      // eventos de orientación como los de un iPhone de pie mirando hacia Gorbeia (sureste desde Leioa).
+      if (PRUEBAS.includes('diurno')) {
+        log('\n== Cielo de día ==');
+        await js(`document.querySelector('button[data-tab="cielo"]').click(); return true;`);
+        await sleep(6000);
+        if (await cerrarHojas()) await sleep(1000);
+        let card = null;
+        for (let i = 0; i < 20; i++) {
+          card = await js(`const c = document.getElementById('dayCard'); if (!c || c.hidden) return null; c.scrollIntoView(); const t = document.getElementById('daySky');
+            return { texto: t.innerText.slice(0, 1200), montes: [...t.querySelectorAll('.dsk-pk')].map(x => x.innerText.replace(/\\n/g, ' · ')), buscando: /Buscando/.test(t.innerText) };`);
+          if (card && !card.buscando) break;
+          await sleep(1500);
+        }
+        log('Tarjeta:', JSON.stringify(card, null, 1));
+        const hz = await jsa(`const done = arguments[arguments.length - 1]; fetch('https://celaje.app/horizonte?lat=43.325&lon=-2.99').then(r => r.json()).then(j => done({ ok: true, n: j.a.length, h: j.h }), e => done({ ok: false, e: String(e) }));`);
+        log('Horizonte desde la web (CORS):', JSON.stringify(hz));
+        await sleep(1500); captura('diurno-tarjeta'); await shotWeb('diurno-tarjeta');
+        await js(`window.scrollBy(0, 500); return true;`); await sleep(1200); captura('diurno-tarjeta-2');
+        await js(`document.getElementById('dayCam').click(); return true;`);
+        await sleep(5000); captura('diurno-visor-plano'); await shotWeb('diurno-visor-plano');
+        const ayuda = await js(`return (document.getElementById('skyHelp') || {}).textContent;`);
+        log('Ayuda del visor:', ayuda);
+        // iPhone de pie (beta 90) mirando al sureste (153°: Gorbeia) y luego un poco hacia arriba (al Sol)
+        for (const [nombre, alpha, beta] of [['gorbeia', 207, 90], ['sol', 180, 115], ['oeste', 90, 92]]) {
+          await js(`document.body.click(); return true;`);
+          const t0 = Date.now();
+          while (Date.now() - t0 < 2500) {
+            await js(`for (const t of ['deviceorientation', 'deviceorientationabsolute']) { const e = new DeviceOrientationEvent(t, { alpha: arguments[0], beta: arguments[1], gamma: 0, absolute: false }); window.dispatchEvent(e); } return true;`, [alpha, beta]);
+            await sleep(120);
+          }
+          await sleep(800); captura('diurno-apuntando-' + nombre); await shotWeb('diurno-apuntando-' + nombre);
+          log('Apuntando', nombre, '→', await js(`return (document.getElementById('skyHelp') || {}).textContent.slice(0, 160);`));
+        }
+        await js(`const b = document.getElementById('skyFull'); if (b) b.click(); return true;`);
+        await sleep(1500); captura('diurno-cerrado');
       }
 
       const errs = await js(`return window.__err || [];`);

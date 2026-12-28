@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -421,6 +421,19 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       const V = q => `[data-voz="${q}"]`;
       await estado();
       await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado();
+      // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
+      if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
+        try {
+          await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(6000);
+          await js('const r = document.querySelector(arguments[0]); r.closest(".card").classList.remove("folded"); if (!document.querySelector(arguments[1]) || document.querySelector(arguments[1]).closest("[hidden]")) r.click(); return true;', [fila, boton]);
+          for (let k = 0; k < 10 && !await js('const b = document.querySelector(arguments[0]); return !!b && !b.closest("[hidden]");', [boton]); k++) await sleep(1500);
+          await sleep(4000); await js('document.querySelector(arguments[0]).scrollIntoView({ block: "center" }); return true;', [boton]); await sleep(1800);
+          const est = async () => JSON.parse(await js('const b = document.querySelector(arguments[0]); return JSON.stringify({ on: b.classList.contains("on"), hablando: speechSynthesis.speaking, veces: window.__voz.length, ultima: window.__voz[window.__voz.length - 1] || null });', [boton]));
+          await tocaSel(boton); await sleep(2500); log(n, 'a los 2,5 s:', JSON.stringify(await est())); captura('ficha-' + n);
+          let e; for (let k = 0; k < 40; k++) { e = await est(); if (!e.on) break; await sleep(1500); } log(n, 'al acabar:', JSON.stringify({ on: e.on, hablando: e.hablando, start: e.ultima && e.ultima.start, end: e.ultima && e.ultima.end }));
+          await tocaSel(boton); await sleep(2500); await tocaSel(boton); await sleep(1500); e = await est(); log(n, 'tocado otra vez para parar:', JSON.stringify({ on: e.on, hablando: e.hablando, veces: e.veces, error: e.ultima && e.ultima.error }));
+        } catch (e) { log(n, 'falló:', e.message.slice(0, 300)); captura('ficha-fallo-' + n); }
+      }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada
       if (PRUEBAS.includes('cabecera')) {
         const abierto = () => js("return JSON.stringify({ hojas: [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id), scroll: [Math.round(scrollY), Math.round((document.querySelector('.page.active, .tabpage.active, main') || document.body).scrollTop)] });");

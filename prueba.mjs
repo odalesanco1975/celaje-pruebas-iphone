@@ -395,8 +395,10 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       const toque = async (x, y) => { await ctx('NATIVE_APP'); await ex('mobile: tap', [{ x, y }]); };
       await js("try { localStorage.setItem('celaje.webInstalar', String(Date.now())); } catch (e) {} location.reload(); return true;"); await sleep(15000);
       await js(`const pos = { coords: { latitude: ${LAT}, longitude: ${LON}, accuracy: 20, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
-        const g = navigator.geolocation; g.getCurrentPosition = ok => setTimeout(() => ok(pos), 300); g.watchPosition = ok => { setTimeout(() => ok(pos), 300); return 1; }; g.clearWatch = () => {};
-        const b = document.querySelector('.wu-ok'); if (b) b.click(); return !!b;`); await sleep(15000);
+        const g = navigator.geolocation; g.getCurrentPosition = ok => setTimeout(() => ok(pos), 300); g.watchPosition = ok => { setTimeout(() => ok(pos), 300); return 1; }; g.clearWatch = () => {}; return true;`);
+      // (el botón de la ubicación puede tardar en salir si el Mac va lento: se espera hasta un minuto)
+      let ub = false; for (let k = 0; k < 20 && !ub; k++) { ub = await js("const b = document.querySelector('.wu-ok'); if (b) b.click(); return !!b;"); if (!ub) await sleep(3000); }
+      log('ubicación:', ub ? 'pulsada' : 'no la ha pedido'); await sleep(15000);
       const cerrar = () => js("let n = 0; for (const b of document.querySelectorAll('.sheet:not([hidden]) [data-close]')) if (b.offsetParent) { b.click(); n++; } for (const b of document.querySelectorAll('.cw-box')) b.remove(); return n;");
       for (let k = 0; k < 3; k++) { if (!await cerrar()) break; await sleep(1200); }
       await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); window.__voz = []; window.__toques = [];

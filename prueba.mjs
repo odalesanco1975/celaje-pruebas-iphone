@@ -417,16 +417,16 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz')) {
       const estado = async () => JSON.parse(await js("const a = window.__toques.join(' '); window.__toques = []; return JSON.stringify({ toques: a, veces: window.__voz.length, ultima: window.__voz[window.__voz.length - 1] || null, encendidos: [...document.querySelectorAll('.card-voz.on')].map(x => x.dataset.voz), hablando: speechSynthesis.speaking, ventana: !document.getElementById('parteSheet').hidden, plegadas: [...document.querySelectorAll('.card.folded')].map(x => x.id) });"));
       const ver1 = async (n, e) => log(n + ':', JSON.stringify(e || await estado()));
       const poner = async (que, tab) => { await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(2000);
-        await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
+        await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      await poner('dia', 'hoy'); await tocaSel('#btnAlerts'); await sleep(1500); log('control · la campana se abre:', await js("return !document.getElementById('alertsSheet').hidden;")); await cerrar(); await sleep(1000); await estado();
+      await poner('dia', 'hoy'); await tocaSel('#btnAlerts'); await sleep(1500); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado();
       for (const [que, tab] of [['dia', 'hoy'], ['dias', 'dias'], ['finde', 'dias']]) {
         await poner(que, tab); await tocaSel(V(que)); await sleep(2500); await ver1(que + ' a los 2,5 s'); captura('altavoz-' + que);
         if (que === 'dias') { await tocaSel(V(que)); await sleep(1500); await ver1('dias, tocado otra vez para parar'); continue; }
         let e; for (let k = 0; k < 45; k++) { e = await estado(); if (!e.encendidos.length) break; await sleep(1500); } await ver1(que + ' al acabar', e);
       }
-      await poner('dias', 'dias'); await tocaSel(V('dias')); await sleep(2500); await js('document.querySelector(\'[data-voz="finde"]\').closest(".card").scrollIntoView({ block: "center" }); return true;'); await sleep(1500);
+      await poner('dias', 'dias'); await tocaSel(V('dias')); await sleep(2500); await js('document.querySelector(\'[data-voz="finde"]\').scrollIntoView({ block: "center" }); return true;'); await sleep(1500);
       await tocaSel(V('finde')); await sleep(2500); await ver1('de dias a finde, sin parar'); await tocaSel(V('finde')); await sleep(1500); await ver1('parado');
       log('Errores de la página:', await js('return JSON.stringify(window.__err);'));
     } catch (e) { log('Fallo con el altavoz:', e.message); captura('fallo-altavoz'); }

@@ -344,8 +344,8 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada')) {
-  log('\n== Instalada (Appium) ==');
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz')) {
+  log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
   const apLog = fs.openSync(`${OUT}/appium.log`, 'w');
@@ -375,12 +375,65 @@ if (PRUEBAS.includes('instalada')) {
         'appium:platformVersion': ver(RT).join('.'), 'appium:deviceName': DISP,
         // (sin ventana, como el resto: si no, Appium reinicia el simulador para enseñarlo y se le acaba el tiempo)
         'appium:isHeadless': true, 'appium:simulatorStartupTimeout': 300000,
+        'appium:includeSafariInWebviews': true, 'appium:webviewConnectTimeout': 60000,
         'appium:noReset': true, 'appium:newCommandTimeout': 900, 'appium:wdaLaunchTimeout': 900000, 'appium:wdaConnectionTimeout': 900000
       } } });
       s = v.sessionId || v.sessionId; log('Sesión de Appium:', s);
     } catch (e) { log('No se pudo abrir la sesión de Appium:', e.message); }
   }
-  if (s) {
+  // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
+  // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
+  if (s && PRUEBAS.includes('altavoz')) {
+    log('\n== El altavoz, con toques de verdad ==');
+    const ctx = name => A('POST', `/session/${s}/context`, { name });
+    const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
+    try {
+      let web = null;
+      for (let i = 0; i < 12 && !web; i++) { const c = await A('GET', `/session/${s}/contexts`); web = c.find(x => /WEBVIEW/.test(x)); if (!web) { log('  contextos:', JSON.stringify(c)); await sleep(5000); } }
+      if (!web) throw new Error('no hay contexto web');
+      const js = async (code, args) => { await ctx(web); return ex(code, args); };
+      const toque = async (x, y) => { await ctx('NATIVE_APP'); await ex('mobile: tap', [{ x, y }]); };
+      await js("try { localStorage.setItem('celaje.webInstalar', String(Date.now())); } catch (e) {} location.reload(); return true;"); await sleep(15000);
+      await js(`const pos = { coords: { latitude: ${LAT}, longitude: ${LON}, accuracy: 20, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
+        const g = navigator.geolocation; g.getCurrentPosition = ok => setTimeout(() => ok(pos), 300); g.watchPosition = ok => { setTimeout(() => ok(pos), 300); return 1; }; g.clearWatch = () => {};
+        const b = document.querySelector('.wu-ok'); if (b) b.click(); return !!b;`); await sleep(15000);
+      const cerrar = () => js("let n = 0; for (const b of document.querySelectorAll('.sheet:not([hidden]) [data-close]')) if (b.offsetParent) { b.click(); n++; } for (const b of document.querySelectorAll('.cw-box')) b.remove(); return n;");
+      for (let k = 0; k < 3; k++) { if (!await cerrar()) break; await sleep(1200); }
+      await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); window.__voz = []; window.__toques = [];
+        for (const e of ['touchstart', 'touchend', 'touchcancel', 'click']) document.addEventListener(e, x => window.__toques.push(e + ':' + (x.target.closest('.card-voz') ? 'ALTAVOZ' : x.target.tagName)), true);
+        const sp = speechSynthesis.speak.bind(speechSynthesis);
+        speechSynthesis.speak = u => { const x = { texto: u.text, voz: u.voice && u.voice.name }; window.__voz.push(x); const t0 = performance.now();
+          for (const e of ['start', 'end', 'error']) u.addEventListener(e, ev => { x[e] = Math.round(performance.now() - t0) + (ev.error ? ' ' + ev.error : ''); }); return sp(u); };
+        return true;`);
+      // Dónde empieza la página dentro de la pantalla: un toque de medida, que la página se come sin hacer nada
+      await js(`window.__cal = null; const h = e => { if (e.type === 'touchstart') window.__cal = [e.touches[0].clientX, e.touches[0].clientY]; e.preventDefault(); e.stopImmediatePropagation(); };
+        window.__calOff = () => { for (const e of ['touchstart', 'touchend', 'click']) window.removeEventListener(e, h, true); };
+        for (const e of ['touchstart', 'touchend', 'click']) window.addEventListener(e, h, { capture: true, passive: false }); return true;`);
+      await toque(200, 420); await sleep(1500);
+      const cal = await js('window.__calOff(); return window.__cal;'); log('toque de medida en 200,420 → la página lo ve en', JSON.stringify(cal));
+      if (!cal) throw new Error('el toque de medida no llegó a la página');
+      const dx = 200 - cal[0], dy = 420 - cal[1];
+      const tocaSel = async sel => { const r = await js('const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height];', [sel]); await toque(Math.round(r[0] + dx), Math.round(r[1] + dy)); };
+      const estado = async () => JSON.parse(await js("const a = window.__toques.join(' '); window.__toques = []; return JSON.stringify({ toques: a, veces: window.__voz.length, ultima: window.__voz[window.__voz.length - 1] || null, encendidos: [...document.querySelectorAll('.card-voz.on')].map(x => x.dataset.voz), hablando: speechSynthesis.speaking, ventana: !document.getElementById('parteSheet').hidden, plegadas: [...document.querySelectorAll('.card.folded')].map(x => x.id) });"));
+      const ver1 = async (n, e) => log(n + ':', JSON.stringify(e || await estado()));
+      const poner = async (que, tab) => { await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(2000);
+        await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
+      const V = q => `[data-voz="${q}"]`;
+      await estado();
+      await poner('dia', 'hoy'); await tocaSel('#btnAlerts'); await sleep(1500); log('control · la campana se abre:', await js("return !document.getElementById('alertsSheet').hidden;")); await cerrar(); await sleep(1000); await estado();
+      for (const [que, tab] of [['dia', 'hoy'], ['dias', 'dias'], ['finde', 'dias']]) {
+        await poner(que, tab); await tocaSel(V(que)); await sleep(2500); await ver1(que + ' a los 2,5 s'); captura('altavoz-' + que);
+        if (que === 'dias') { await tocaSel(V(que)); await sleep(1500); await ver1('dias, tocado otra vez para parar'); continue; }
+        let e; for (let k = 0; k < 45; k++) { e = await estado(); if (!e.encendidos.length) break; await sleep(1500); } await ver1(que + ' al acabar', e);
+      }
+      await poner('dias', 'dias'); await tocaSel(V('dias')); await sleep(2500); await js('document.querySelector(\'[data-voz="finde"]\').closest(".card").scrollIntoView({ block: "center" }); return true;'); await sleep(1500);
+      await tocaSel(V('finde')); await sleep(2500); await ver1('de dias a finde, sin parar'); await tocaSel(V('finde')); await sleep(1500); await ver1('parado');
+      log('Errores de la página:', await js('return JSON.stringify(window.__err);'));
+    } catch (e) { log('Fallo con el altavoz:', e.message); captura('fallo-altavoz'); }
+    try { await ctx('NATIVE_APP'); } catch { }
+  }
+  if (s && !PRUEBAS.includes('instalada')) { try { await A('DELETE', `/session/${s}`); } catch { } }
+  if (s && PRUEBAS.includes('instalada')) {
     let np = 0;
     const pantalla = async nombre => { try { fs.writeFileSync(`${OUT}/pantalla-${++np}-${nombre}.xml`, await A('GET', `/session/${s}/source`)); } catch (e) { log('  (sin pantalla:', e.message.slice(0, 100) + ')'); } };
     const exec = (script, args = {}) => A('POST', `/session/${s}/execute/sync`, { script, args: [args] });

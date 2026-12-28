@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -141,6 +141,34 @@ if (necesitaWD) {
         }
         await js(`document.querySelector('button[data-tab="hoy"]').click(); return true;`);
         await sleep(2000);
+      }
+
+      // El altavoz de las tarjetas (28/12/2026): se toca de verdad (Safari no deja hablar sin un toque), y se apunta lo que
+      // dice y cuándo empieza y acaba cada voz
+      if (PRUEBAS.includes('parte')) {
+        log('\n== El parte en voz alta ==');
+        await js(`window.__voz = []; const sp = speechSynthesis.speak.bind(speechSynthesis);
+          speechSynthesis.speak = u => { const x = { texto: u.text, voz: u.voice && u.voice.name, lang: u.lang }; window.__voz.push(x); const t0 = performance.now();
+            for (const e of ['start', 'end', 'error']) u.addEventListener(e, ev => { x[e] = Math.round(performance.now() - t0) + (ev.error ? ' ' + ev.error : ''); }); return sp(u); };
+          return true;`);
+        const tocar = async sel => { const e = await wd('POST', `/session/${sid}/element`, { using: 'css selector', value: sel }); await wd('POST', `/session/${sid}/element/${Object.values(e)[0]}/click`, {}); };
+        const estado = () => js(`return { ultima: window.__voz[window.__voz.length - 1] || null, veces: window.__voz.length, encendidos: [...document.querySelectorAll('.card-voz.on')].map(x => x.dataset.voz), hablando: speechSynthesis.speaking, ventana: !document.getElementById('parteSheet').hidden };`);
+        for (const [que, tab] of [['dia', 'hoy'], ['dias', 'dias'], ['finde', 'dias']]) {
+          try {
+            await js(`document.querySelector('button[data-tab="${tab}"]').click(); return true;`); await sleep(2000);
+            await js(`const c = document.querySelector('[data-voz="${que}"]').closest('.card'); if (c.classList.contains('folded')) c.querySelector('.card-title').click(); c.scrollIntoView({ block: 'center' }); return true;`); await sleep(1500);
+            await tocar(`[data-voz="${que}"]`); await sleep(2500);
+            log(que, 'a los 2,5 s:', JSON.stringify(await estado())); captura('parte-' + que);
+            if (que === 'dias') { await tocar('[data-voz="dias"]'); await sleep(1200); log('dias, tocado otra vez para parar:', JSON.stringify(await estado())); continue; }
+            let e; for (let k = 0; k < 40; k++) { e = await estado(); if (!e.encendidos.length) break; await sleep(1500); }
+            log(que, 'al acabar:', JSON.stringify(e));
+          } catch (e) { log(que, 'falló:', e.message.slice(0, 300)); }
+        }
+        // Cambiar de una tarjeta a otra mientras habla: se calla la primera y empieza la segunda
+        try { await tocar('[data-voz="dias"]'); await sleep(2500); await tocar('[data-voz="finde"]'); await sleep(2500); log('de dias a finde:', JSON.stringify(await estado())); await tocar('[data-voz="finde"]'); await sleep(800); log('parado:', JSON.stringify(await estado())); }
+        catch (e) { log('cambio falló:', e.message.slice(0, 300)); }
+        log('Alertas (no debe estar en la web):', await js(`document.getElementById('btnAlerts').click(); return !!document.querySelector('[data-al-item="parte"]');`));
+        log('Errores de la página:', JSON.stringify(await js('return window.__err;')));
       }
 
       if (PRUEBAS.includes('widgets')) {

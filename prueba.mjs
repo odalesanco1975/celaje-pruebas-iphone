@@ -431,7 +431,10 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
           const est = async () => JSON.parse(await js('const b = document.querySelector(arguments[0]); return JSON.stringify({ on: b.classList.contains("on"), hablando: speechSynthesis.speaking, veces: window.__voz.length, ultima: window.__voz[window.__voz.length - 1] || null });', [boton]));
           await tocaSel(boton); await sleep(2500); log(n, 'a los 2,5 s:', JSON.stringify(await est())); captura('ficha-' + n);
           let e; for (let k = 0; k < 40; k++) { e = await est(); if (!e.on) break; await sleep(1500); } log(n, 'al acabar:', JSON.stringify({ on: e.on, hablando: e.hablando, start: e.ultima && e.ultima.start, end: e.ultima && e.ultima.end }));
-          await tocaSel(boton); await sleep(2500); await tocaSel(boton); await sleep(1500); e = await est(); log(n, 'tocado otra vez para parar:', JSON.stringify({ on: e.on, hablando: e.hablando, veces: e.veces, error: e.ultima && e.ultima.error }));
+          for (let v = 1; v <= 3; v++) { // tres veces, con lo que pasa en cada toque
+            await tocaSel(boton); await sleep(2500); const a = await est(); await tocaSel(boton); await sleep(1500); e = await est();
+            log(n, 'parar', v + ':', JSON.stringify({ hablaba: a.on && a.hablando, veces: [a.veces, e.veces], callado: !e.on && !e.hablando }), await js("return JSON.stringify(window.__voz.slice(-2).map(x => ({ start: x.start, end: x.end, error: x.error }))) + ' toques ' + (window.__toques || []).splice(0).join(' ');"));
+          }
         } catch (e) { log(n, 'falló:', e.message.slice(0, 300)); captura('ficha-fallo-' + n); }
       }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada

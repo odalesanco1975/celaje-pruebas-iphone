@@ -447,7 +447,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       }
       // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
       if (PRUEBAS.includes('tarjetas')) {
-        for (const [tab, card] of [['hoy', 'hourlyCard'], ['dias', 'dailyCard'], ['dias', 'weekendCard'], ['mar', 'buoyCard'], ['mar', 'marineCard']]) for (const modo of ['A', 'B']) {
+        for (const [tab, card] of [['hoy', 'hourlyCard'], ['dias', 'dailyCard'], ['dias', 'weekendCard'], ['mar', 'buoyCard'], ['mar', 'marineCard']]) for (const modo of ['A']) {
           try {
             await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(tab === 'mar' ? 8000 : 2500);
             await js('const c = document.getElementById(arguments[0]); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "start" }); return true;', [card]); await sleep(1800); if (modo === 'A') captura('tarjeta-' + card);

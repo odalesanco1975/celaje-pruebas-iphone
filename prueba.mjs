@@ -447,16 +447,21 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       }
       // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
       if (PRUEBAS.includes('tarjetas')) {
-        for (const [tab, card] of [['hoy', 'hourlyCard'], ['dias', 'dailyCard'], ['dias', 'weekendCard'], ['mar', 'buoyCard'], ['mar', 'marineCard']]) for (const modo of ['A']) {
+        // Todas las tarjetas con botón de compartir, pestaña a pestaña
+        for (const tab of ['hoy', 'dias', 'mar', 'monte', 'mapa', 'cielo', 'viaje', 'hogar']) {
+          await js('const b = document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\'); if (b) b.click(); return true;', [tab]); await sleep(['mar', 'monte', 'mapa'].includes(tab) ? 9000 : 3000);
+          await js('document.querySelectorAll(".tab > .card.folded").forEach(c => { if (c.offsetParent) c.querySelector(".card-title").click(); }); return true;'); await sleep(tab === 'mapa' ? 12000 : 3000);
+          const ids = await js('return [...document.querySelectorAll(".tab > .card[id]")].filter(c => c.offsetParent && c.querySelector(":scope > .card-title .card-share:not(.card-voz)")).map(c => c.id);');
+          log('—', tab + ':', ids.join(' '));
+          for (const card of ids)
           try {
-            await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(tab === 'mar' ? 8000 : 2500);
-            await js('const c = document.getElementById(arguments[0]); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "start" }); return true;', [card]); await sleep(1800); if (modo === 'A') captura('tarjeta-' + card);
+            await js('const c = document.getElementById(arguments[0]); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "start" }); return true;', [card]); await sleep(1200); captura('tarjeta-' + card);
             await js(`window.__t = null; const c = document.getElementById(arguments[0]), t0 = performance.now();
-              window.celajeTarjeta(c, document.getElementById('placeText').textContent, arguments[1]).then(v => { const d = v.toDataURL('image/jpeg', .9); window.__t = { ms: Math.round(performance.now() - t0), w: v.width, h: v.height, d }; }, e => { window.__t = { error: String(e && e.stack || e) }; }); return true;`, [card, modo]);
+              window.celajeTarjeta(c, document.getElementById('placeText').textContent).then(v => { const d = v.toDataURL('image/jpeg', .9); window.__t = { ms: Math.round(performance.now() - t0), w: v.width, h: v.height, d }; }, e => { window.__t = { error: String(e && e.stack || e) }; }); return true;`, [card]);
             let e = null; for (let k = 0; k < 30 && !e; k++) { await sleep(1000); e = await js('return window.__t && JSON.stringify({ ms: window.__t.ms, w: window.__t.w, h: window.__t.h, error: window.__t.error, n: (window.__t.d || "").length });'); }
-            log(card, modo, e || 'sin respuesta en 30 s'); const x = e && JSON.parse(e); if (!x || !x.n) continue;
+            log(card, e || 'sin respuesta en 30 s'); const x = e && JSON.parse(e); if (!x || !x.n) continue;
             let d = ''; while (d.length < x.n) { const p = await js('return window.__t.d.substr(arguments[0], 200000);', [d.length]); if (!p) break; d += p; }
-            fs.writeFileSync(`${OUT}/imagen-${card}-${modo}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
+            fs.writeFileSync(`${OUT}/imagen-${card}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
           } catch (e) { log(card, 'falló:', e.message.slice(0, 300)); }
         }
         // Con un toque de verdad: ¿se abre el menú de compartir del iPhone?

@@ -523,6 +523,16 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         // Aviso de ubicación propio y después la pregunta del sistema
         if (await tocar(['Continuar'], 8000)) { await sleep(2500); captura('instalada-permiso'); await tocar(['Permitir al usarse la app', 'Permitir una vez', 'Permitir', 'Allow While Using App', 'Allow'], 6000); }
         await sleep(15000); captura('instalada-2');
+        // (29/12/2026) «No se ha podido saber dónde estás» con el permiso dado: ¿el simulador ha perdido la posición o es la web?
+        // Se le vuelve a dar la posición y se pide otra vez con el botón de la app
+        const hay = async t => { try { return (await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: `label CONTAINS '${t}'` })).length; } catch { return -1; } };
+        for (let k = 1; k <= 3 && await hay('No se ha podido saber'); k++) {
+          log('  sin posición (vez ' + k + '): se repone la del simulador y se vuelve a pedir');
+          sh(`xcrun simctl location ${UDID} set ${LAT},${LON}`); await sleep(3000);
+          await tocar(['Usar mi ubicación', '~Usar mi ubicación'], 5000); await sleep(4000); captura('instalada-reintento-' + k);
+          await tocar(['Permitir al usarse la app', 'Permitir'], 3000); await sleep(16000);
+        }
+        log('  mensaje de «sin posición» al final:', await hay('No se ha podido saber')); captura('instalada-3');
         await tocar(['No, gracias'], 3000); await sleep(2000);
         for (const t of ['Días', 'Mapa']) { if (await tocar([t], 4000)) { await sleep(6000); captura('instalada-' + t); } }
       }

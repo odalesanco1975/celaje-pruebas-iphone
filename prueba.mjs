@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -438,6 +438,26 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
             log(n, 'parar', v + ':', JSON.stringify({ hablaba: a.on && a.hablando, veces: [a.veces, e.veces], callado: !e.on && !e.hablando }), await js("return JSON.stringify(window.__voz.slice(-2).map(x => ({ start: x.start, end: x.end, error: x.error }))) + ' toques ' + (window.__toques || []).splice(0).join(' ');"));
           }
         } catch (e) { log(n, 'falló:', e.message.slice(0, 300)); captura('ficha-fallo-' + n); }
+      }
+      // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
+      if (PRUEBAS.includes('tarjetas')) {
+        for (const [tab, card] of [['hoy', 'hourlyCard'], ['dias', 'dailyCard'], ['dias', 'weekendCard'], ['mar', 'buoyCard'], ['mar', 'marineCard']]) {
+          try {
+            await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(tab === 'mar' ? 8000 : 2500);
+            await js('const c = document.getElementById(arguments[0]); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "start" }); return true;', [card]); await sleep(1800); captura('tarjeta-' + card);
+            await js(`window.__t = null; const c = document.getElementById(arguments[0]), t0 = performance.now();
+              window.celajeTarjeta(c, document.getElementById('placeText').textContent).then(v => { const d = v.toDataURL('image/jpeg', .9); window.__t = { ms: Math.round(performance.now() - t0), w: v.width, h: v.height, d }; }, e => { window.__t = { error: String(e && e.stack || e) }; }); return true;`, [card]);
+            let e = null; for (let k = 0; k < 30 && !e; k++) { await sleep(1000); e = await js('return window.__t && JSON.stringify({ ms: window.__t.ms, w: window.__t.w, h: window.__t.h, error: window.__t.error, n: (window.__t.d || "").length });'); }
+            log(card, e || 'sin respuesta en 30 s'); const x = e && JSON.parse(e); if (!x || !x.n) continue;
+            let d = ''; while (d.length < x.n) { const p = await js('return window.__t.d.substr(arguments[0], 200000);', [d.length]); if (!p) break; d += p; }
+            fs.writeFileSync(`${OUT}/imagen-${card}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
+          } catch (e) { log(card, 'falló:', e.message.slice(0, 300)); }
+        }
+        // Con un toque de verdad: ¿se abre el menú de compartir del iPhone?
+        await js('document.querySelector(\'button[data-tab="hoy"]\').click(); return true;'); await sleep(2000);
+        await js('document.getElementById("hourlyCard").scrollIntoView({ block: "center" }); return true;'); await sleep(1500);
+        await tocaSel('#hourlyCard .card-share:not(.card-voz)'); await sleep(5000); captura('compartir-tarjeta');
+        log('botón de reserva a la vista:', await js('return !!document.querySelector(".web-share-btn");'), '· aviso de fallo:', await js('return !!document.querySelector(".share-toast");'));
       }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada
       if (PRUEBAS.includes('cabecera')) {

@@ -447,22 +447,28 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       }
       // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
       if (PRUEBAS.includes('tarjetas')) {
-        for (const [tab, card] of [['hoy', 'hourlyCard'], ['dias', 'dailyCard'], ['dias', 'weekendCard'], ['mar', 'buoyCard'], ['mar', 'marineCard']]) {
+        for (const [tab, card] of [['hoy', 'hourlyCard'], ['dias', 'dailyCard'], ['dias', 'weekendCard'], ['mar', 'buoyCard'], ['mar', 'marineCard']]) for (const modo of ['A', 'B']) {
           try {
             await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(tab === 'mar' ? 8000 : 2500);
-            await js('const c = document.getElementById(arguments[0]); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "start" }); return true;', [card]); await sleep(1800); captura('tarjeta-' + card);
+            await js('const c = document.getElementById(arguments[0]); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.scrollIntoView({ block: "start" }); return true;', [card]); await sleep(1800); if (modo === 'A') captura('tarjeta-' + card);
             await js(`window.__t = null; const c = document.getElementById(arguments[0]), t0 = performance.now();
-              window.celajeTarjeta(c, document.getElementById('placeText').textContent).then(v => { const d = v.toDataURL('image/jpeg', .9); window.__t = { ms: Math.round(performance.now() - t0), w: v.width, h: v.height, d }; }, e => { window.__t = { error: String(e && e.stack || e) }; }); return true;`, [card]);
+              window.celajeTarjeta(c, document.getElementById('placeText').textContent, arguments[1]).then(v => { const d = v.toDataURL('image/jpeg', .9); window.__t = { ms: Math.round(performance.now() - t0), w: v.width, h: v.height, d }; }, e => { window.__t = { error: String(e && e.stack || e) }; }); return true;`, [card, modo]);
             let e = null; for (let k = 0; k < 30 && !e; k++) { await sleep(1000); e = await js('return window.__t && JSON.stringify({ ms: window.__t.ms, w: window.__t.w, h: window.__t.h, error: window.__t.error, n: (window.__t.d || "").length });'); }
-            log(card, e || 'sin respuesta en 30 s'); const x = e && JSON.parse(e); if (!x || !x.n) continue;
+            log(card, modo, e || 'sin respuesta en 30 s'); const x = e && JSON.parse(e); if (!x || !x.n) continue;
             let d = ''; while (d.length < x.n) { const p = await js('return window.__t.d.substr(arguments[0], 200000);', [d.length]); if (!p) break; d += p; }
-            fs.writeFileSync(`${OUT}/imagen-${card}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
+            fs.writeFileSync(`${OUT}/imagen-${card}-${modo}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
           } catch (e) { log(card, 'falló:', e.message.slice(0, 300)); }
         }
         // Con un toque de verdad: ¿se abre el menú de compartir del iPhone?
         await js('document.querySelector(\'button[data-tab="hoy"]\').click(); return true;'); await sleep(2000);
         await js('document.getElementById("hourlyCard").scrollIntoView({ block: "center" }); return true;'); await sleep(1500);
-        await tocaSel('#hourlyCard .card-share:not(.card-voz)'); await sleep(5000); captura('compartir-tarjeta');
+        await js(`window.__sh = []; const T0 = performance.now(), nota = x => window.__sh.push(Math.round(performance.now() - T0) + ' ' + x);
+          const o = navigator.share.bind(navigator); navigator.share = d => { nota('share llamado, activo=' + (navigator.userActivation && navigator.userActivation.isActive) + ' ficheros=' + (d.files || []).length); return o(d).then(v => { nota('share bien'); return v; }, e => { nota('share ' + e.name + ': ' + e.message); throw e; }); };
+          const ce = console.error; console.error = (...a) => { nota('error ' + a.map(x => x && x.stack || String(x)).join(' ').slice(0, 300)); ce(...a); };
+          for (const e of ['touchstart', 'touchend', 'click']) document.addEventListener(e, x => nota(e + ' ' + (x.target.closest('.card-share') ? 'COMPARTIR' : x.target.id || x.target.tagName)), true); return true;`);
+        const punto2 = await js('const b = document.querySelector("#hourlyCard .card-share:not(.card-voz)"), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.className.baseVal || e.className || e.tagName), puede: !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "a.jpg", { type: "image/jpeg" })] })) });');
+        log('botón de compartir:', punto2); await tocaSel('#hourlyCard .card-share:not(.card-voz)'); await sleep(4000); captura('compartir-tarjeta'); await sleep(12000); captura('compartir-tarjeta-16s');
+        log('qué ha pasado:', await js('return JSON.stringify(window.__sh);'));
         log('botón de reserva a la vista:', await js('return !!document.querySelector(".web-share-btn");'), '· aviso de fallo:', await js('return !!document.querySelector(".share-toast");'));
       }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada

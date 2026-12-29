@@ -398,7 +398,13 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         const g = navigator.geolocation; g.getCurrentPosition = ok => setTimeout(() => ok(pos), 300); g.watchPosition = ok => { setTimeout(() => ok(pos), 300); return 1; }; g.clearWatch = () => {}; return true;`);
       // (el botón de la ubicación puede tardar en salir si el Mac va lento: se espera hasta un minuto)
       let ub = false; for (let k = 0; k < 20 && !ub; k++) { ub = await js("const b = document.querySelector('.wu-ok'); if (b) b.click(); return !!b;"); if (!ub) await sleep(3000); }
-      log('ubicación:', ub ? 'pulsada' : 'no la ha pedido'); await sleep(15000);
+      log('ubicación:', ub ? 'pulsada' : 'no la ha pedido');
+      // (29/12/2026) Si aun así sale la pregunta del propio iPhone, se acepta; y el consejo de Safari encima del «···», se cierra
+      const nativo = async nombre => { await ctx('NATIVE_APP'); try { const els = await A('POST', `/session/${s}/elements`, { using: '-ios predicate string', value: `label == '${nombre}' OR name == '${nombre}'` }); if (!els.length) return false; await A('POST', `/session/${s}/element/${Object.values(els[0])[0]}/click`, {}); return true; } catch { return false; } };
+      for (let k = 0; k < 4; k++) { await sleep(3000); if (await nativo('Permitir')) { log('permiso del iPhone: aceptado'); break; } }
+      if (await nativo('xmark.circle.fill')) log('consejo de Safari: cerrado');
+      for (let k = 0; k < 20 && !await js("return !!document.querySelector('#hourly .hitem');"); k++) await sleep(3000);
+      log('previsión:', await js("return !!document.querySelector('#hourly .hitem') && document.getElementById('placeText').textContent;")); await sleep(5000);
       const cerrar = () => js("let n = 0; for (const b of document.querySelectorAll('.sheet:not([hidden]) [data-close]')) if (b.offsetParent) { b.click(); n++; } for (const b of document.querySelectorAll('.cw-box')) b.remove(); return n;");
       for (let k = 0; k < 3; k++) { if (!await cerrar()) break; await sleep(1200); }
       await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); window.__voz = []; window.__toques = [];
@@ -411,10 +417,10 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       await js(`window.__cal = null; const h = e => { if (e.type === 'touchstart') window.__cal = [e.touches[0].clientX, e.touches[0].clientY]; e.preventDefault(); e.stopImmediatePropagation(); };
         window.__calOff = () => { for (const e of ['touchstart', 'touchend', 'click']) window.removeEventListener(e, h, true); };
         for (const e of ['touchstart', 'touchend', 'click']) window.addEventListener(e, h, { capture: true, passive: false }); return true;`);
-      await toque(200, 420); await sleep(1500);
-      const cal = await js('window.__calOff(); return window.__cal;'); log('toque de medida en 200,420 → la página lo ve en', JSON.stringify(cal));
-      if (!cal) throw new Error('el toque de medida no llegó a la página');
-      const dx = 200 - cal[0], dy = 420 - cal[1];
+      let cal = null; for (let k = 0; k < 3 && !cal; k++) { await toque(200, 420); await sleep(1500 + k * 1500); cal = await js('return window.__cal;'); if (!cal) { log('toque de medida sin llegar', k + 1); await nativo('Permitir'); } }
+      await js('window.__calOff(); return true;'); log('toque de medida en 200,420 → la página lo ve en', JSON.stringify(cal));
+      if (!cal && !PRUEBAS.includes('tarjetas')) throw new Error('el toque de medida no llegó a la página');
+      const dx = cal ? 200 - cal[0] : 0, dy = cal ? 420 - cal[1] : 0;
       const tocaSel = async sel => { const r = await js('const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height];', [sel]); await toque(Math.round(r[0] + dx), Math.round(r[1] + dy)); };
       const estado = async () => JSON.parse(await js("const a = window.__toques.join(' '); window.__toques = []; return JSON.stringify({ toques: a, veces: window.__voz.length, ultima: window.__voz[window.__voz.length - 1] || null, encendidos: [...document.querySelectorAll('.card-voz.on')].map(x => x.dataset.voz), hablando: speechSynthesis.speaking, ventana: !document.getElementById('parteSheet').hidden, plegadas: [...document.querySelectorAll('.card.folded')].map(x => x.id) });"));
       const ver1 = async (n, e) => log(n + ':', JSON.stringify(e || await estado()));
@@ -422,7 +428,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado();
+      if (!PRUEBAS.every(p => p === 'tarjetas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
       // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {

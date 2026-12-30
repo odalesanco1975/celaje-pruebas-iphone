@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -428,7 +428,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
+      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
       // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {
@@ -492,6 +492,21 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await pulsa('[data-mp-buscar]'); captura('planes-encargos'); log('coche:', await texto());
         await pulsa('[data-enc-vale]'); captura('planes-aceptado'); log('me vale:', await texto());
         log('ancho de más:', await js("const m = document.getElementById('misPlanes'); return m.scrollWidth - m.clientWidth;"));
+      }
+      // Cambiar de pestaña con el dedo (30/12/2026): que la pestaña lo siga, que vuelva, y que las filas deslizables no cambien
+      if (PRUEBAS.includes('gesto')) {
+        await js(`window.__g = { mov: 0, max: 0, cancel: 0 }; document.addEventListener('touchmove', () => { __g.mov++; requestAnimationFrame(() => { const p = document.querySelector('.tab:not([hidden])'); if (p) { const x = new DOMMatrix(getComputedStyle(p).transform).m41; if (Math.abs(x) > Math.abs(__g.max)) __g.max = Math.round(x); } }); }, { passive: true, capture: true });
+          document.addEventListener('touchcancel', () => __g.cancel++, true); return true;`);
+        const dedo = async (x0, y0, x1, y1, ms) => { await ctx('NATIVE_APP'); const acc = [{ type: 'pointerMove', duration: 0, x: Math.round(x0 + dx), y: Math.round(y0 + dy) }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', duration: ms, x: Math.round(x1 + dx), y: Math.round(y1 + dy) }, { type: 'pointerUp', button: 0 }];
+          await A('POST', `/session/${s}/actions`, { actions: [{ type: 'pointer', id: 'dedo', parameters: { pointerType: 'touch' }, actions: acc }] }); await sleep(1500); };
+        const cual = () => js("const p = document.querySelector('.tab:not([hidden])'), g = window.__g; window.__g = { mov: 0, max: 0, cancel: 0 }; return JSON.stringify({ pestana: p.dataset.tab, movimientos: g.mov, siguio: g.max, cancelados: g.cancel, queda: p.getAttribute('style') || 'limpia', visibles: document.querySelectorAll('.tab:not([hidden])').length, alto: Math.round(document.getElementById('scroller').scrollTop) });");
+        const libre = () => js("for (let y = 160; y < 600; y += 8) { const e = document.elementFromPoint(300, y); if (!e || e.closest('#hero,#tabs,#top,input,canvas,.hscroll,.rctrl,.sky-drag')) continue; let n = e, h = false; while (n && n.id !== 'scroller') { if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) h = true; n = n.parentElement; } if (!h && n) return y; } return 0;");
+        const abre = async (tab, st) => { await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); document.getElementById("scroller").scrollTop = arguments[1]; return true;', [tab, st]); await sleep(2500); };
+        const prueba = async (n, x0, x1, ms, st = 500) => { await abre('dias', st); const y = await libre(); await cual(); if (!y) return log(n, 'sin sitio libre'); await dedo(x0, y, x1, y, ms); log(n + ':', await cual()); };
+        await prueba('a la izquierda', 300, 100, 300); captura('gesto-izquierda'); await prueba('a la derecha', 100, 300, 300); await prueba('corto y lento', 300, 250, 900); await prueba('corto y rápido', 300, 230, 90);
+        await abre('dias', 500); await cual(); await dedo(200, 560, 215, 260, 300); log('vertical:', await cual());
+        await abre('hoy', 0); const hy = await js("const h = document.getElementById('hourly'); h.scrollIntoView({ block: 'center' }); const r = h.getBoundingClientRect(); window.__h0 = h.scrollLeft; return r.top + r.height / 2;"); await sleep(1200); await cual(); await dedo(320, hy, 120, hy, 300);
+        log('fila de las horas:', await js("return window.__h0 + ' → ' + document.getElementById('hourly').scrollLeft;"), await cual()); captura('gesto-horas');
       }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada
       if (PRUEBAS.includes('cabecera')) {

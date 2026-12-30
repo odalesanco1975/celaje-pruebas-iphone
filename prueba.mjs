@@ -504,7 +504,12 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         const abre = async (tab, st) => { await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); document.getElementById("scroller").scrollTop = arguments[1]; return true;', [tab, st]); await sleep(2500); };
         const prueba = async (n, x0, x1, ms, st = 500) => { await abre('dias', st); const y = await libre(); await cual(); if (!y) return log(n, 'sin sitio libre'); await dedo(x0, y, x1, y, ms); log(n + ':', await cual()); };
         await prueba('a la izquierda', 300, 100, 300); captura('gesto-izquierda'); await prueba('a la derecha', 100, 300, 300); await prueba('corto y lento', 300, 250, 900); await prueba('corto y rápido', 300, 230, 90);
-        await abre('dias', 500); await cual(); await dedo(200, 560, 215, 260, 300); log('vertical:', await cual());
+        // Vertical: desde varios sitios, y con el desplazamiento propio del iPhone (mobile: swipe) para comparar
+        const alto = () => js("return Math.round(document.getElementById('scroller').scrollTop);");
+        for (const [tab, st, x0, y0, x1, y1, ms] of [['dias', 500, 200, 560, 215, 260, 300], ['dias', 0, 200, 600, 200, 250, 500], ['hoy', 0, 200, 600, 200, 250, 500], ['hoy', 600, 200, 300, 200, 600, 500]]) {
+          await abre(tab, st); await cual(); const a = await alto(); await dedo(x0, y0, x1, y1, ms); log('vertical', tab, ms + ' ms:', a, '→', await alto(), await cual());
+        }
+        await abre('dias', 500); const va = await alto(); await ctx('NATIVE_APP'); await ex('mobile: swipe', [{ direction: 'up' }]); await sleep(2000); log('vertical nativo:', va, '→', await alto(), await cual()); captura('gesto-vertical');
         await abre('hoy', 0); const hy = await js("const h = document.getElementById('hourly'); h.scrollIntoView({ block: 'center' }); const r = h.getBoundingClientRect(); window.__h0 = h.scrollLeft; return r.top + r.height / 2;"); await sleep(1200); await cual(); await dedo(320, hy, 120, hy, 300);
         log('fila de las horas:', await js("return window.__h0 + ' → ' + document.getElementById('hourly').scrollLeft;"), await cual()); captura('gesto-horas');
       }

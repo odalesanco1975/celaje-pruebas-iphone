@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -428,7 +428,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      if (!PRUEBAS.every(p => p === 'tarjetas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
+      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
       // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {
@@ -475,6 +475,23 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         log('botón de compartir:', punto2); await tocaSel('#hourlyCard .card-share:not(.card-voz)'); await sleep(4000); captura('compartir-tarjeta'); await sleep(12000); captura('compartir-tarjeta-16s');
         log('qué ha pasado:', await js('return JSON.stringify(window.__sh);'));
         log('botón de reserva a la vista:', await js('return !!document.querySelector(".web-share-btn");'), '· aviso de fallo:', await js('return !!document.querySelector(".share-toast");'));
+      }
+      // «Mis planes» con toques de verdad (30/12/2026): apuntar un encargo, aceptarlo y ver el plan; y los puntos de cada día
+      if (PRUEBAS.includes('planes')) {
+        const texto = () => js("return document.getElementById('misPlanes').innerText.replace(/\\n+/g, ' / ').slice(0, 700);");
+        const pulsa = async sel => {
+          if (!await js('const b = document.querySelector("#misPlanesCard " + arguments[0]); if (!b) return false; b.scrollIntoView({ block: "center" }); return true;', [sel])) { log('  NO ESTÁ', sel); return; }
+          await sleep(900); await tocaSel('#misPlanesCard ' + sel); await sleep(1300);
+        };
+        await js('document.querySelector(\'button[data-tab="dias"]\').click(); return true;'); await sleep(4000);
+        log('puntos:', await js("return [...document.querySelectorAll('#daily .drow')].map(r => r.innerText.replace(/\\s+/g, ' ')).join(' | ');")); captura('planes-dias');
+        await js('const k = document.getElementById("misPlanesCard"); if (k.classList.contains("folded")) k.querySelector(".card-title").click(); k.scrollIntoView({ block: "start" }); return true;'); await sleep(1500);
+        await pulsa('[data-mp-add]'); await pulsa('[data-mp-modo="busca"]'); await pulsa('[data-mp-tip="0"]'); captura('planes-formulario'); log('formulario:', await texto());
+        await pulsa('[data-mp-buscar]'); log('pintar:', await texto());
+        await pulsa('[data-mp-add]'); await pulsa('[data-mp-modo="busca"]'); await pulsa('[data-mp-tip="1"]'); await pulsa('[data-mp-c="desp"][data-v=""]'); await pulsa('[data-mp-c="nec"][data-v="nocalor"]'); await pulsa('[data-mp-c="nec"][data-v="seco"]');
+        await pulsa('[data-mp-buscar]'); captura('planes-encargos'); log('coche:', await texto());
+        await pulsa('[data-enc-vale]'); captura('planes-aceptado'); log('me vale:', await texto());
+        log('ancho de más:', await js("const m = document.getElementById('misPlanes'); return m.scrollWidth - m.clientWidth;"));
       }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada
       if (PRUEBAS.includes('cabecera')) {

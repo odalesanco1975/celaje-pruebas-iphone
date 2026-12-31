@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -428,7 +428,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto' || p === 'sitios')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
+      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto' || p === 'sitios' || p === 'alertas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
       // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {
@@ -528,6 +528,21 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
           await abre('hoy', 0); captura('sitios-hoy'); await tocaSel('#placeText'); await sleep(1500); log('nombre grande:', await hoja()); await cierra();
           await tocaSel('#btnPlaces'); await sleep(1500); log('lupa:', await hoja()); await cierra();
         }
+      }
+      // Alertas por ubicación (31/12/2026): con toques de verdad, tres encendidas y la cuarta solo preparada
+      if (PRUEBAS.includes('alertas')) {
+        await js("const l = [['Leioa', 43.33, -2.98], ['Valencia', 39.47, -0.38], ['Jaca', 42.57, -0.55], ['Cudillero', 43.56, -6.15]].map(([name, lat, lon]) => ({ id: name, name, lat, lon, cc: 'ES', tz: 'Europe/Madrid' })); localStorage.setItem('celaje.saved', JSON.stringify(l)); localStorage.setItem('celaje.useGps', 'false'); localStorage.setItem('celaje.sel', '\"Leioa\"'); localStorage.removeItem('celaje.alerts'); location.reload(); return true;"); await sleep(15000);
+        for (let k = 0; k < 3; k++) { if (!await cerrar()) break; await sleep(1200); }
+        await js("window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); return true;");
+        const lee = () => js("const m = document.getElementById('alertMsg'); return [...document.querySelectorAll('#alertPlace button')].map(b => b.textContent + (b.className === 'on' ? '*' : '')).join(' · ') + ' || ' + document.getElementById('alertSite').innerText.replace(/\\s+/g, ' ') + ' || ' + (m.hidden ? '' : m.textContent) + ' || ' + [...document.querySelectorAll('#alertList .al-testmsg')].map(x => x.textContent).join();");
+        const pon = async sel => { await js('document.querySelector(arguments[0]).scrollIntoView({ block: "center" }); return true;', [sel]); await sleep(900); await tocaSel(sel); await sleep(1300); };
+        await tocaSel('#btnAlerts'); await sleep(1500); log('al abrir:', await lee()); captura('alertas-abrir');
+        await pon('#alertList .al-group'); // el primer grupo: Lluvia y viento
+        for (const x of ['Leioa', 'Valencia', 'Jaca', 'Cudillero']) { await pon('[data-ap="' + x + '"]'); await pon('[data-toggle="rain"]'); log(x + ':', await lee()); }
+        captura('alertas-cuarta'); await pon('[data-ap="Valencia"]'); await pon('[data-alsite]'); await pon('[data-ap="Cudillero"]'); await pon('[data-alsite]'); log('Valencia fuera, Cudillero dentro:', await lee()); captura('alertas-arriba');
+        await js('document.querySelector(".al-comun").scrollIntoView({ block: "start" }); return true;'); await sleep(900); captura('alertas-comunes');
+        log('guardado:', await js("const a = JSON.parse(localStorage.getItem('celaje.alerts')); return JSON.stringify(Object.entries(a.sites).map(([k, s]) => [k, s.on, !!s.rain]));"), '· ancho de más:', await js("const s = document.getElementById('alertsSheet'); return s.scrollWidth - s.clientWidth;"), '· errores:', await js('return JSON.stringify(window.__err);'));
+        await cerrar();
       }
       // Los botones de la cabecera: qué recibe la página y qué se abre, arriba del todo y con la pantalla desplazada
       if (PRUEBAS.includes('cabecera')) {

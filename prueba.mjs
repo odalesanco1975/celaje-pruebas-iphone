@@ -433,6 +433,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {
           await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(6000);
+          { const t0 = Date.now(); while (Date.now() - t0 < 90000 && !await js('return !!document.querySelector(arguments[0]);', [fila])) await sleep(1500); log(n, 'la lista sale a los', Math.round((Date.now() - t0) / 1000) + 6, 's'); }
           await js('const r = document.querySelector(arguments[0]); r.closest(".card").classList.remove("folded"); if (!document.querySelector(arguments[1]) || document.querySelector(arguments[1]).closest("[hidden]")) r.click(); return true;', [fila, boton]);
           for (let k = 0; k < 10 && !await js('const b = document.querySelector(arguments[0]); return !!b && !b.closest("[hidden]");', [boton]); k++) await sleep(1500);
           await sleep(4000); await js('document.querySelector(arguments[0]).scrollIntoView({ block: "center" }); return true;', [boton]); await sleep(1800);
@@ -447,7 +448,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       }
       // El apartado de la orilla en la ficha de la playa (31/12/2026): se abre playa por playa hasta dar con dos que lo tengan
       if (PRUEBAS.includes('fichas')) try {
-        await js('document.querySelector(\'button[data-tab="mar"]\').click(); return true;'); await sleep(3000); let vistas = 0;
+        await js('document.querySelector(\'button[data-tab="mar"]\').click(); return true;'); await sleep(3000); let vistas = 0; for (let k = 0; k < 40 && !await js('return !!document.querySelector("#surf .srf[data-beach]");'); k++) await sleep(1500);
         for (let k = 0; k < 12 && vistas < 2; k++) {
           const n = await js('const b = document.querySelectorAll("#surf .srf[data-beach]")[arguments[0]]; if (!b) return null; const d = document.getElementById("srfDetail"); if (d.hidden || b.nextElementSibling !== d) b.click(); return b.innerText.split("\\n")[0];', [k]); if (!n) break; await sleep(2500);
           const o = await js('const o = document.getElementById("srfOrilla"); if (!o) return null; o.scrollIntoView({ block: "center" }); return JSON.stringify({ texto: o.innerText.replace(/\\s+/g, " "), cabe: o.scrollWidth <= o.clientWidth });');

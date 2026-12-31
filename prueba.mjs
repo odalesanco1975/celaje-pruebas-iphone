@@ -445,6 +445,15 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
           }
         } catch (e) { log(n, 'falló:', e.message.slice(0, 300)); captura('ficha-fallo-' + n); }
       }
+      // El apartado de la orilla en la ficha de la playa (31/12/2026): se abre playa por playa hasta dar con dos que lo tengan
+      if (PRUEBAS.includes('fichas')) try {
+        await js('document.querySelector(\'button[data-tab="mar"]\').click(); return true;'); await sleep(3000); let vistas = 0;
+        for (let k = 0; k < 12 && vistas < 2; k++) {
+          const n = await js('const b = document.querySelectorAll("#surf .srf[data-beach]")[arguments[0]]; if (!b) return null; const d = document.getElementById("srfDetail"); if (d.hidden || b.nextElementSibling !== d) b.click(); return b.innerText.split("\\n")[0];', [k]); if (!n) break; await sleep(2500);
+          const o = await js('const o = document.getElementById("srfOrilla"); if (!o) return null; o.scrollIntoView({ block: "center" }); return JSON.stringify({ texto: o.innerText.replace(/\\s+/g, " "), cabe: o.scrollWidth <= o.clientWidth });');
+          log('orilla', n + ':', o || 'sin apartado'); if (o) { await sleep(1200); captura('orilla-' + ++vistas); }
+        }
+      } catch (e) { log('orilla falló:', e.message.slice(0, 300)); }
       // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
       if (PRUEBAS.includes('tarjetas')) {
         // Todas las tarjetas con botón de compartir, pestaña a pestaña

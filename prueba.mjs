@@ -501,6 +501,8 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
           // La flecha de la ficha de una cámara suelta y la fila «Leyenda»
           const centro = sel => js("const e = document.querySelector('" + sel + "'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null;");
           const toca = async sel => { const c = await centro(sel); if (!c) return false; await toque(Math.round(c[0] + dx), Math.round(c[1] + dy)); await sleep(2000); return true; };
+          // El botón de rayitas: deja el mapa y las capas, y otro toque lo devuelve todo
+          if (n !== 'camaras') for (const q of ['quitar', 'poner']) { log(n, 'rayitas', q + ':', await toca('#wxFs .fs-legbtn'), await js("const h = s => Math.round(document.querySelector(s)?.getBoundingClientRect().height || 0); return 'mapa ' + h('#" + id + "') + ' capas ' + h('#wxFs .wx-layers') + ' play ' + h('#wxFs .rctrl') + ' zona ' + h('#wxFs .wx-view') + ' fila ' + h('#wxFs .leg-fold');")); captura('rayitas-' + q + '-' + n); }
           if (n === 'prediccion') for (const q of ['plegar', 'desplegar']) { log('leyenda', q + ':', await toca('.leg-fold'), await js("const h = i => Math.round(document.getElementById(i).getBoundingClientRect().height); return 'mapa ' + h('wxCanvas') + ' leyenda ' + h('wxLegend');")); captura('leyenda-' + q); }
           else {
             const SEL = n === 'observacion' ? '#radarCamSel' : '#camSel';

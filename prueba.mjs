@@ -498,6 +498,18 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
               for (const q of ['plegar', 'desplegar']) { const f = await js(caja("const r = document.querySelector('#camSel .cam-fold').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];")); await toque(Math.round(f[0] + dx), Math.round(f[1] + dy)); await sleep(1500);
                 log('  ' + q + ':', await js(caja("const g = document.querySelector('#camSel .cam-grpbox'); return (g.classList.contains('plegada') ? 'plegada' : 'abierta') + ' alto ' + Math.round(g.getBoundingClientRect().height) + ' desplazada ' + Math.round(g.querySelector('.cam-grplist').scrollTop);"))); captura('globo-' + q + '-' + n); } } else log('globo: ninguno a mano');
           }
+          // La flecha de la ficha de una cámara suelta y la fila «Leyenda»
+          const centro = sel => js("const e = document.querySelector('" + sel + "'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null;");
+          const toca = async sel => { const c = await centro(sel); if (!c) return false; await toque(Math.round(c[0] + dx), Math.round(c[1] + dy)); await sleep(2000); return true; };
+          if (n === 'prediccion') for (const q of ['plegar', 'desplegar']) { log('leyenda', q + ':', await toca('.leg-fold'), await js("const h = i => Math.round(document.getElementById(i).getBoundingClientRect().height); return 'mapa ' + h('wxCanvas') + ' leyenda ' + h('wxLegend');")); captura('leyenda-' + q); }
+          else {
+            const SEL = n === 'observacion' ? '#radarCamSel' : '#camSel';
+            await js("const b = document.querySelector('" + SEL + " .cam-grpbox > .cam-sel-b > .cam-x'); if (b) b.click(); return true;"); await sleep(1500);
+            const p = await js("const R = document.getElementById('" + id + "').getBoundingClientRect(), l = [...document.querySelectorAll('" + (n === 'observacion' ? '#radarCams' : '#camIcons') + " .cam-pin')].map(b => { const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }).filter(q => q[1] > R.top + 100 && q[1] < R.bottom - 60 && q[0] > 60 && q[0] < innerWidth - 30); return l[0] || null;");
+            if (p) { await toque(Math.round(p[0] + dx), Math.round(p[1] + dy)); await sleep(6000);
+              const est = () => js("const g = document.querySelector('" + SEL + " .cam-sel'); return g ? (g.classList.contains('plegada') ? 'plegada' : 'abierta') + ' alto ' + Math.round(g.getBoundingClientRect().height) + ' «' + g.querySelector('.cam-sel-t b').textContent + '»' : 'sin ficha';");
+              log(n, 'suelta:', await est()); captura('suelta-' + n); await toca(SEL + ' .cam-fold'); log('  plegar:', await est()); captura('suelta-plegada-' + n); await toca(SEL + ' .cam-fold'); log('  desplegar:', await est());
+            } else log(n, 'ninguna cámara suelta a mano'); }
           await js('document.getElementById(arguments[0]).click(); return true;', [full]); await sleep(1500);
         } catch (e) { log('mapa', n, 'falló:', e.message.slice(0, 300)); captura('mapa-fallo-' + n); }
       }

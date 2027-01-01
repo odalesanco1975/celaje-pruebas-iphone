@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas') || PRUEBAS.includes('listas')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas') || PRUEBAS.includes('listas') || PRUEBAS.includes('mapas')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas') || PRUEBAS.includes('listas'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas') || PRUEBAS.includes('listas') || PRUEBAS.includes('mapas'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -428,7 +428,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto' || p === 'sitios' || p === 'alertas' || p === 'listas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
+      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto' || p === 'sitios' || p === 'alertas' || p === 'listas' || p === 'mapas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
       // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {
@@ -469,6 +469,23 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
             await sleep(1500); if (mas) captura('lista-' + k); await tocaSel(b); await sleep(2000); log('lista', k, nombre + ':', await ver());
           }
         } catch (e) { log('lista', k, 'falló:', e.message.slice(0, 300)); captura('lista-fallo-' + k); }
+      }
+      // Mapas (01/01/2027): al arrastrar y al pellizcar se ve mapa alrededor (foto a mitad del gesto), y al soltar se quita
+      if (PRUEBAS.includes('mapas')) {
+        await js(`window.__f = null; new MutationObserver(() => { const c = document.querySelector('.map-fondo canvas'); if (!c) return; requestAnimationFrame(() => { try { const q = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data; window.__f = { lienzo: c.width + 'x' + c.height, pintado: q[3] > 0, mueve: c.style.transform, borde: document.querySelectorAll('canvas.map-borde').length }; } catch (e) { window.__f = { error: String(e) }; } }); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }); return true;`);
+        for (const [n, tab, id, full] of [['observacion', 'mapa', 'radarCanvas', 'radarFull'], ['prediccion', 'mapa', 'wxCanvas', 'wxFull'], ['camaras', 'camaras', 'camMap', 'camFull']]) try {
+          await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]); await sleep(3000);
+          await js('const c = document.getElementById(arguments[0]); c.closest(".card").classList.remove("folded"); c.scrollIntoView({ block: "center" }); return true;', [id]); await sleep(9000);
+          await js('document.getElementById(arguments[0]).click(); return true;', [full]); await sleep(6000);
+          const r = await js('const r = document.getElementById(arguments[0]).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];', [id]), X = Math.round(r[0] + dx), Y = Math.round(r[1] + dy);
+          const dedos = l => ({ actions: l.map(([x0, y0, x1, y1], i) => ({ type: 'pointer', id: 'd' + i, parameters: { pointerType: 'touch' }, actions: [{ type: 'pointerMove', duration: 0, x: X + x0, y: Y + y0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', duration: 500, x: X + x1, y: Y + y1 }, { type: 'pause', duration: 4000 }, { type: 'pointerUp', button: 0 }] })) });
+          for (const [g, l] of [['arrastrar', [[100, 0, -100, 30]]], ['alejar', [[-120, -120, -40, -40], [120, 120, 40, 40]]]]) {
+            await js('window.__f = null; return true;'); await ctx('NATIVE_APP');
+            const p = A('POST', `/session/${s}/actions`, dedos(l)); await sleep(2800); captura('mapa-' + n + '-' + g); await p; await sleep(4500);
+            log('mapa', n, g + ':', await js("return JSON.stringify(window.__f) + ' · al soltar quedan ' + document.querySelectorAll('.map-fondo, canvas.map-borde').length;"));
+          }
+          await js('document.getElementById(arguments[0]).click(); return true;', [full]); await sleep(1500);
+        } catch (e) { log('mapa', n, 'falló:', e.message.slice(0, 300)); captura('mapa-fallo-' + n); }
       }
       // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
       if (PRUEBAS.includes('tarjetas')) {

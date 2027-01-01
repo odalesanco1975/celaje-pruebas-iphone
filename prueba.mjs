@@ -391,7 +391,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
       let web = null;
       for (let i = 0; i < 12 && !web; i++) { const c = await A('GET', `/session/${s}/contexts`); web = c.find(x => /WEBVIEW/.test(x)); if (!web) { log('  contextos:', JSON.stringify(c)); await sleep(5000); } }
       if (!web) throw new Error('no hay contexto web');
-      const js = async (code, args) => { await ctx(web); return ex(code, args); };
+      const js = async (code, args) => { await ctx(web); try { return await ex(code, args); } catch (e) { if (!/unexpected alert|modal dialog/i.test(e.message)) throw e; log('  (aviso de Safari: se acepta)'); await ctx('NATIVE_APP'); await ex('mobile: alert', [{ action: 'accept' }]).catch(() => {}); await sleep(1500); await ctx(web); return ex(code, args); } };
       const toque = async (x, y) => { await ctx('NATIVE_APP'); await ex('mobile: tap', [{ x, y }]); };
       await js("try { localStorage.setItem('celaje.webInstalar', String(Date.now())); } catch (e) {} location.reload(); return true;"); await sleep(15000);
       await js(`const pos = { coords: { latitude: ${LAT}, longitude: ${LON}, accuracy: 20, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
@@ -483,6 +483,15 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
             await js('window.__f = null; return true;'); await ctx('NATIVE_APP');
             const p = A('POST', `/session/${s}/actions`, dedos(l)); await sleep(2800); captura('mapa-' + n + '-' + g); await p; await sleep(4500);
             log('mapa', n, g + ':', await js("return JSON.stringify(window.__f) + ' · al soltar quedan ' + document.querySelectorAll('.map-fondo, canvas.map-borde').length;"));
+          }
+          // Un globo a pantalla completa: su número y el de la lista, 3 filas a la vista y el resto al desplazar
+          if (n === 'camaras') {
+            const g = await js("const R = document.getElementById('camMap').getBoundingClientRect(), l = [...document.querySelectorAll('#camIcons .cam-grp')].map(b => { const q = b.getBoundingClientRect(); return [+b.textContent, q.x + q.width / 2, q.y + q.height / 2]; }).filter(q => q[0] >= 4 && q[2] > R.top + 120 && q[2] < R.bottom - 60 && q[1] > 60 && q[1] < innerWidth - 30).sort((a, b) => a[0] - b[0]); return l[0] || null;");
+            if (g) { await toque(Math.round(g[1] + dx), Math.round(g[2] + dy)); await sleep(9000);
+              log('globo de', g[0], '→', await js("const g = document.querySelector('#camSel .cam-grplist'); if (!g) return 'sin lista'; const R = g.getBoundingClientRect(), a = [...g.querySelectorAll('.cam-row')].filter(r => { const q = r.getBoundingClientRect(); return q.top >= R.top - 2 && q.bottom <= R.bottom + 2; }).length, b = document.querySelector('#camSel .cam-sel-b').getBoundingClientRect(); return document.querySelector('#camSel b').textContent + ' · a la vista ' + a + ' · filas ' + g.querySelectorAll('.cam-row').length + ' · pie entero ' + (b.bottom <= innerHeight);")); captura('globo-lista');
+              const p = await js("const R = document.querySelector('#camSel .cam-grplist').getBoundingClientRect(); return [R.x + R.width / 2, R.y, R.height];"), X = Math.round(p[0] + dx), Y = p[1] + dy;
+              await ctx('NATIVE_APP'); await ex('mobile: dragFromToForDuration', [{ duration: 0.1, fromX: X, fromY: Math.round(Y + p[2] * .85), toX: X, toY: Math.round(Y + p[2] * .15) }]); await sleep(1500);
+              log('  al desplazar:', await js("return document.querySelector('#camSel .cam-grplist').scrollTop;")); captura('globo-abajo'); } else log('globo: ninguno a mano');
           }
           await js('document.getElementById(arguments[0]).click(); return true;', [full]); await sleep(1500);
         } catch (e) { log('mapa', n, 'falló:', e.message.slice(0, 300)); captura('mapa-fallo-' + n); }

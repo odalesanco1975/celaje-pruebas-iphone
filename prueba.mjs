@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -143,6 +143,26 @@ if (necesitaWD) {
         await sleep(2000);
       }
 
+      // Pantalla de novedades y recorrido guiado de cada pestaña (01/01/2027): qué pasos salen y si el globo cabe en la pantalla
+      if (PRUEBAS.includes('novedades')) {
+        log('\n== Novedades y recorridos ==');
+        await js(`document.querySelector('[data-nov-open]').click(); return true;`); await sleep(2000);
+        log(await js(`const s = document.getElementById('novSheet'); return document.getElementById('novTitle').textContent + ': ' + [...s.querySelectorAll('h3')].map(h => h.innerText.replace(/\\s+/g, ' ')).join(' | ') + ' · se sale de ancho: ' + (s.scrollWidth > s.clientWidth + 1);`));
+        captura('novedades'); await cerrarHojas(); await sleep(1000);
+        for (const t of ['hoy', 'dias', 'mar', 'monte', 'mapa', 'cielo', 'viaje', 'hogar']) {
+          await js(`const b = document.querySelector('button[data-tab="' + arguments[0] + '"]'); if (b) b.click(); return !!b;`, [t]); await sleep(t === 'mapa' ? 8000 : 4000);
+          await js(`document.getElementById('btnHelp').click(); return true;`); await sleep(1500);
+          const pasos = [], mal = [];
+          for (let k = 0; k < 20; k++) {
+            const p = await js(`const b = document.getElementById('tourBox'); if (!b) return null; const r = b.getBoundingClientRect(); return { t: b.querySelector('b').textContent, n: b.querySelector('.tour-n').textContent, ok: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };`);
+            if (!p) break;
+            pasos.push(p.t); if (!p.ok) mal.push(p.t);
+            if (/altavoz|voz alta|carreteras|Espacial/.test(p.t)) captura('recorrido-' + t + '-' + k);
+            await js(`document.querySelector('#tourBox [data-tour="next"]').click(); return true;`); await sleep(900);
+          }
+          log(`${t}: ${pasos.length} pasos: ${pasos.join(' | ')}${mal.length ? ' · SE SALEN: ' + mal.join(', ') : ''}`);
+        }
+      }
       // El altavoz de las tarjetas (28/12/2026): se toca de verdad (Safari no deja hablar sin un toque), y se apunta lo que
       // dice y cuándo empieza y acaba cada voz
       if (PRUEBAS.includes('parte')) {

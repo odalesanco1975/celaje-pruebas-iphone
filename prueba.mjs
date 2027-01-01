@@ -344,7 +344,7 @@ if (PRUEBAS.includes('navegadores')) {
 // ---------- 4) Instalada: «Añadir a pantalla de inicio» de verdad, con Appium (toca los botones del propio iPhone) ----------
 // Safari → Compartir → Añadir a pantalla de inicio (con «Abrir como app web») → Añadir → abrir el icono de Celaje.
 // Se guarda lo que hay en pantalla en cada paso (pantalla-*.xml) para ver cómo se llaman los botones si algo falla.
-if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas')) {
+if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas') || PRUEBAS.includes('listas')) {
   log('\n== Appium ==');
   sh('npm install -g appium@latest > /dev/null 2>&1');
   sh('appium driver install xcuitest > /dev/null 2>&1');
@@ -383,7 +383,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
   }
   // El altavoz de las tarjetas con toques de verdad (28/12/2026): los de safaridriver no levantan el dedo (tampoco abren la
   // campana) y Safari no deja hablar sin un toque. Aquí toca XCUITest y la página se lee por el contexto web.
-  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas'))) {
+  if (s && (PRUEBAS.includes('altavoz') || PRUEBAS.includes('cabecera') || PRUEBAS.includes('fichas') || PRUEBAS.includes('tarjetas') || PRUEBAS.includes('planes') || PRUEBAS.includes('gesto') || PRUEBAS.includes('sitios') || PRUEBAS.includes('alertas') || PRUEBAS.includes('listas'))) {
     log('\n== El altavoz, con toques de verdad ==');
     const ctx = name => A('POST', `/session/${s}/context`, { name });
     const ex = (script, args = []) => A('POST', `/session/${s}/execute/sync`, { script, args });
@@ -428,7 +428,7 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('const c = document.querySelector(\'[data-voz="\' + arguments[0] + \'"]\').closest(".card"); if (c.classList.contains("folded")) c.querySelector(".card-title").click(); c.querySelector("[data-voz]").scrollIntoView({ block: "center" }); return true;', [que]); await sleep(1800); };
       const V = q => `[data-voz="${q}"]`;
       await estado();
-      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto' || p === 'sitios' || p === 'alertas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
+      if (!PRUEBAS.every(p => p === 'tarjetas' || p === 'planes' || p === 'gesto' || p === 'sitios' || p === 'alertas' || p === 'listas')) { await poner('dia', 'hoy'); log('control antes:', await js("const b = document.getElementById('btnAlerts'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return JSON.stringify({ x: r.x, y: r.y, suyo: !!e && b.contains(e), encima: e && (e.id || e.tagName), scroll: scrollY });")); await tocaSel('#btnAlerts'); await sleep(1500); log('control toques:', await js("return window.__toques.join(' ') || '(ninguno)';")); log('control · la campana abre:', await js("return [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id).join(',') || document.elementFromPoint(200, 300).className;")); captura('campana'); await cerrar(); await sleep(1000); await estado(); }
       // El altavoz de la ficha de un monte y de una playa (28/12/2026): lee entero, y al volver a tocar se calla
       if (PRUEBAS.includes('fichas')) for (const [n, tab, fila, boton] of [['monte', 'monte', '#peakList .srf[data-pk]:not([data-pk^="?"])', '#peak .voz-f'], ['playa', 'mar', '#surf .srf[data-beach]', '#srfDetail .voz-f']]) {
         try {
@@ -451,10 +451,25 @@ if (PRUEBAS.includes('instalada') || PRUEBAS.includes('altavoz') || PRUEBAS.incl
         await js('document.querySelector(\'button[data-tab="mar"]\').click(); return true;'); await sleep(3000); let vistas = 0; for (let k = 0; k < 40 && !await js('return !!document.querySelector("#surf .srf[data-beach]");'); k++) await sleep(1500);
         for (let k = 0; k < 12 && vistas < 2; k++) {
           const n = await js('const b = document.querySelectorAll("#surf .srf[data-beach]")[arguments[0]]; if (!b) return null; const d = document.getElementById("srfDetail"); if (d.hidden || b.nextElementSibling !== d) b.click(); return b.innerText.split("\\n")[0];', [k]); if (!n) break; await sleep(2500);
+          for (let q = 0; q < 6 && !await js('return !!document.getElementById("srfOrilla");'); q++) await sleep(1500);
           const o = await js('const o = document.getElementById("srfOrilla"); if (!o) return null; o.scrollIntoView({ block: "center" }); return JSON.stringify({ texto: o.innerText.replace(/\\s+/g, " "), cabe: o.scrollWidth <= o.clientWidth });');
           log('orilla', n + ':', o || 'sin apartado'); if (o) { await sleep(1200); captura('orilla-' + ++vistas); }
         }
       } catch (e) { log('orilla falló:', e.message.slice(0, 300)); }
+      // Listas largas (01/01/2027): 15 filas, «Mostrar más» y «Mostrar menos», con toques de verdad
+      if (PRUEBAS.includes('listas')) for (const [k, tab, fila] of [['surf', 'mar', '#surf .srf[data-beach]'], ['peak', 'monte', '#peakList .srf[data-pk]:not(.pk-search)'], ['cam', 'camaras', '#camList > .cam-row']]) {
+        try {
+          await js('document.querySelector(\'button[data-tab="\' + arguments[0] + \'"]\').click(); return true;', [tab]);
+          for (let q = 0; q < 40 && !await js('return !!document.querySelector(arguments[0]);', [fila]); q++) await sleep(1500); await sleep(3000);
+          const ver = () => js('const b = document.querySelector("[data-lista=" + arguments[0] + "]"), r = b && b.getBoundingClientRect(); return JSON.stringify({ filas: [...document.querySelectorAll(arguments[1])].filter(x => !x.hidden).length, botones: [...document.querySelectorAll("[data-lista=" + arguments[0] + "]")].map(x => x.innerText), aLaVista: !!r && r.top > 0 && r.bottom < innerHeight, ancho: document.documentElement.scrollWidth <= innerWidth });', [k, fila]);
+          await js('document.querySelector(arguments[0]).closest(".card").classList.remove("folded"); return true;', [fila]);
+          log('lista', k, 'al entrar:', await ver());
+          for (const [nombre, mas] of [['más', 1], ['menos', 0]]) {
+            const b = '[data-lista=' + k + '][data-mas="' + mas + '"]'; if (!await js('const b = document.querySelector(arguments[0]); if (b) b.scrollIntoView({ block: "center" }); return !!b;', [b])) { log('lista', k, 'sin botón', nombre); continue; }
+            await sleep(1500); if (mas) captura('lista-' + k); await tocaSel(b); await sleep(2000); log('lista', k, nombre + ':', await ver());
+          }
+        } catch (e) { log('lista', k, 'falló:', e.message.slice(0, 300)); captura('lista-fallo-' + k); }
+      }
       // Compartir una tarjeta como imagen (29/12/2026): la imagen que dibuja Safari, junto a la tarjeta de verdad
       if (PRUEBAS.includes('tarjetas')) {
         // Todas las tarjetas con botón de compartir, pestaña a pestaña

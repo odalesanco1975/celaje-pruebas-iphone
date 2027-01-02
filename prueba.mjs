@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades' || p === 'estacion');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades' || p === 'estacion' || p === 'sitios');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -162,6 +162,20 @@ if (necesitaWD) {
           }
           log(`${t}: ${pasos.length} pasos: ${pasos.join(' | ')}${mal.length ? ' · SE SALEN: ' + mal.join(', ') : ''}`);
         }
+      }
+      // Cambiar de ubicación (02/01/2027): fuera se esconde lo que no tiene datos y al volver sale todo otra vez
+      if (PRUEBAS.includes('sitios')) {
+        log('\n== Cambiar de ubicación ==');
+        try {
+          const { SITIOS, recorre } = await import('./recorre.mjs');
+          await js(`localStorage.setItem('celaje.saved', arguments[0]); localStorage.setItem('celaje.sel', '"t1"'); localStorage.setItem('celaje.gps', 'null'); setTimeout(() => location.reload(), 100); return true;`, [JSON.stringify(SITIOS)]);
+          await sleep(15000); await cerrarHojas(); await sleep(1000);
+          await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); return true;`);
+          const mal = await recorre(c => js('return ' + c.trim() + ';'), log, sleep, ['t1', 't2', 't1', 't5', 't3', 't2', 't4', 't1']);
+          captura('sitios-vuelta-leioa');
+          await js(`document.getElementById('placeName').click(); document.querySelector('#placeList [data-pid="t2"]').click(); return true;`); await sleep(6000); captura('sitios-mexico');
+          log('FALLOS:', mal, 'errores:', JSON.stringify(await js('return window.__err || [];')));
+        } catch (e) { log('sitios falló:', e.message.slice(0, 300)); }
       }
       // La Estación Espacial en el mapa del cielo (02/01/2027): un paso de verdad de la próxima noche, recorrido animado y, con
       // el reloj de la página adelantado, en directo

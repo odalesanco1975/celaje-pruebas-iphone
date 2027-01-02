@@ -1,0 +1,16 @@
+// Recorrido por varios sitios (02/01/2027), cambiando de ubicación por la lista de verdad. js = evalúa; log = escribe. Devuelve nº de fallos
+export const SITIOS=[{id:'t1',name:'Leioa',cc:'ES',lat:43.3286,lon:-2.9857},{id:'t2',name:'Ciudad de México',cc:'MX',lat:19.4326,lon:-99.1332},{id:'t3',name:'Jaca',cc:'ES',lat:42.5687,lon:-0.5499},{id:'t4',name:'Las Palmas',cc:'ES',lat:28.1235,lon:-15.4363},{id:'t5',name:'París',cc:'FR',lat:48.8566,lon:2.3522}];
+export async function recorre(js,log,W,orden=['t1','t2','t1','t3','t5','t4','t2','t3','t1']){
+ let mal=0;const antes={};const ver=(ok,t)=>{if(!ok)mal++;log((ok?'   bien ':'   MAL  ')+t)};
+ const ir=async id=>{await js(`(()=>{document.getElementById('placeName').click();const c=document.querySelector('#placeList [data-pid="${id}"]');if(!c)return 'no';c.click();return 'ok'})()`);for(let i=0;i<40;i++){await W(500);if(await js(`!document.body.classList.contains('fc-wait')&&document.getElementById('placeText').textContent`)===SITIOS.find(x=>x.id===id).name)break}};
+ const est=async()=>JSON.parse(await js(`(()=>{const v=e=>!e.hidden&&getComputedStyle(e).display!=='none';document.getElementById('btnAlerts').click();const al=[...document.querySelectorAll('#alertList .al-item')].map(x=>x.dataset.alItem);document.querySelector('#alertsSheet [data-close]').click();return JSON.stringify({sitio:document.getElementById('placeText').textContent,ab:document.querySelector('#tabs button.on').dataset.tab,tabs:[...document.querySelectorAll('#tabs button')].filter(v).map(b=>b.dataset.tab),sin:[...document.querySelectorAll('.sin-datos')].map(e=>e.id||e.dataset.tab),al,setas:/Setas: estim/.test(document.getElementById('acts').textContent)})})()`));
+ const hay=async(id,lista)=>{for(let i=0;i<24;i++){const e=await est();if(lista.every(t=>e.tabs.includes(t)))return e;await W(1000)}return est()};
+ const DEBE={t1:['mar','mapa','hogar'],t3:['monte','mapa','hogar'],t4:['mar','mapa','hogar'],t2:[],t5:[]};
+ await js(`document.querySelector('button[data-tab="mapa"]').click()`);
+ for(const id of orden){await ir(id);const S=SITIOS.find(x=>x.id===id),ya=await est();let e=await hay(id,DEBE[id]);if(!DEBE[id].length){await W(4000);e=await est()}
+  log(`${S.name}: ${e.tabs.join(', ')} · abierta ${e.ab} · sin datos [${e.sin.join(', ')}] · ${e.al.length} alertas`);
+  if(S.cc==='ES'){ver(!ya.sin.length&&!e.sin.length,'nada escondido, tampoco nada más llegar');ver(DEBE[id].every(t=>e.tabs.includes(t)),'salen '+DEBE[id].join(', '));ver(e.ab==='mapa','Mapa sigue abierta');
+   if(antes[id])ver(antes[id].tabs.join()===e.tabs.join()&&antes[id].al.join()===e.al.join()&&antes[id].setas===e.setas,'igual que la vez anterior');antes[id]=e}
+  else{ver(!e.tabs.includes('mapa')&&!e.tabs.includes('hogar')&&e.ab==='hoy','sin Mapa ni Hogar, abre Hoy');ver(e.sin.includes('planesCard')&&e.sin.includes('camMapCard')===(id==='t2')&&e.sin.includes('credAemet'),'sin Planes ni AEMET; mapa de cámaras solo donde hay fondo');ver(!['official','euskalmet','air','polen_olivo','act_setas'].some(k=>e.al.includes(k))&&['rain','iss','plan',...(antes.t1.al.includes('parte')?['parte']:[])].every(k=>e.al.includes(k)),'alertas de aquí fuera, las demás siguen')}
+ }
+ return mal}

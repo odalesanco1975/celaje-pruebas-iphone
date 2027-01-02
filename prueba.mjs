@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades' || p === 'estacion' || p === 'sitios');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades' || p === 'estacion' || p === 'sitios' || p === 'horas');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -176,6 +176,29 @@ if (necesitaWD) {
           await js(`document.getElementById('placeName').click(); document.querySelector('#placeList [data-pid="t2"]').click(); return true;`); await sleep(6000); captura('sitios-mexico');
           log('FALLOS:', mal, 'errores:', JSON.stringify(await js('return window.__err || [];')));
         } catch (e) { log('sitios falló:', e.message.slice(0, 300)); }
+      }
+      // Viaje con la hora del lugar de salida (02/01/2027)
+      if (PRUEBAS.includes('horas')) {
+        log('\n== Viaje: la hora del lugar de salida ==');
+        try {
+          const P = (name, lat, lon, cc) => ({ name, lat, lon, cc });
+          const C = [['America/Mexico_City', P('Ciudad de México', 19.4326, -99.1332, 'MX'), P('Puebla', 19.0414, -98.2063, 'MX')], ['Atlantic/Canary', P('Las Palmas', 28.1235, -15.4363, 'ES'), P('Maspalomas', 27.7606, -15.586, 'ES')], ['Europe/Madrid', P('Leioa', 43.3274, -2.9877, 'ES'), P('Burgos', 42.3439, -3.6969, 'ES')]];
+          await js(`localStorage.setItem('celaje.trips', arguments[0]); localStorage.setItem('celaje.tab', '"viaje"'); setTimeout(() => location.reload(), 100); return true;`, [JSON.stringify(C.map(([, from, to], i) => ({ id: 'v' + i, label: from.name + ' → ' + to.name, from, to, vias: [] })))]);
+          await sleep(15000); await cerrarHojas(); await sleep(1000);
+          await js(`window.__err = []; addEventListener('error', e => window.__err.push(String(e.message))); return true;`);
+          log('hora del simulador:', await js('return Intl.DateTimeFormat().resolvedOptions().timeZone + " " + new Date().toString();'));
+          let mal = 0;
+          for (let i = 0; i < C.length; i++) {
+            await js(`document.getElementById('tripRes').innerHTML = ''; document.querySelector('#tripSaved [data-trip="' + arguments[0] + '"] span').click(); return true;`, [i]);
+            for (let k = 0; k < 30 && !(await js("return !!document.querySelector('#tripRes .trip-tl');")); k++) await sleep(1000);
+            await sleep(1500);
+            const e = await js(`const q = s => (document.querySelector(s) || {}).textContent || ''; return { hora: document.getElementById('tripTime').value, fila: q('.tl-row b'), pista: q('#tripHint'), nota: q('#tripRes > .trip-hint'), err: document.getElementById('tripErr').hidden ? '' : q('#tripErr') };`);
+            const [h, m] = new Date().toLocaleTimeString('en-GB', { timeZone: C[i][0], hour: '2-digit', minute: '2-digit' }).split(':').map(Number), [a, b] = e.hora.split(':').map(Number);
+            const d = (a * 60 + b - h * 60 - m + 1440) % 1440, ok = d >= 0 && d <= 45 && e.hora === e.fila; if (!ok) mal++;
+            log((ok ? 'bien ' : 'MAL  ') + C[i][1].name + ' (allí, ' + h + ':' + m + '):', JSON.stringify(e)); captura('horas-' + i);
+          }
+          log('FALLOS:', mal, 'errores:', JSON.stringify(await js('return window.__err || [];')));
+        } catch (e) { log('horas falló:', e.message.slice(0, 300)); }
       }
       // La Estación Espacial en el mapa del cielo (02/01/2027): un paso de verdad de la próxima noche, recorrido animado y, con
       // el reloj de la página adelantado, en directo

@@ -69,7 +69,7 @@ if (PRUEBAS.includes('inicio')) {
 }
 
 // ---------- 2) Con safaridriver ----------
-const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades');
+const necesitaWD = PRUEBAS.some(p => p === 'pestanas' || p === 'widgets' || p === 'marcha' || p === 'diurno' || p === 'parte' || p === 'novedades' || p === 'estacion');
 if (necesitaWD) {
   log('\n== safaridriver ==');
   const drvLog = fs.openSync(`${OUT}/safaridriver.log`, 'w');
@@ -162,6 +162,28 @@ if (necesitaWD) {
           }
           log(`${t}: ${pasos.length} pasos: ${pasos.join(' | ')}${mal.length ? ' · SE SALEN: ' + mal.join(', ') : ''}`);
         }
+      }
+      // La Estación Espacial en el mapa del cielo (02/01/2027): un paso de verdad de la próxima noche, recorrido animado y, con
+      // el reloj de la página adelantado, en directo
+      if (PRUEBAS.includes('estacion')) {
+        log('\n== La Estación Espacial en Cielo de noche ==');
+        try {
+          const q = await js(`const C = [['Las Palmas', 28.1, -15.4], ['Leioa', 43.33, -2.99], ['Madrid', 40.42, -3.7], ['Sevilla', 37.39, -5.99], ['Barcelona', 41.39, 2.17]];
+            return fetch('https://celaje.odalesanco.workers.dev/iss').then(r => r.json()).then(o => { const r = []; for (const c of C) for (const p of Iss.passes(o.e || o, c[1], c[2], Date.now(), Date.now() + 18 * 36e5, null)) if (p.max.alt >= 25 && p.to.t - p.from.t >= 150000) r.push({ n: c[0], lat: c[1], lon: c[2], f: p.from.t, t: p.to.t }); r.sort((a, b) => a.f - b.f); return r[0] || null; });`);
+          log('paso:', JSON.stringify(q), q ? new Date(q.f).toISOString() : '');
+          if (q) {
+            await js(`localStorage.setItem('celaje.saved', JSON.stringify([{ id: 't1', name: arguments[0].n, lat: arguments[0].lat, lon: arguments[0].lon, tz: 'Europe/Madrid' }])); localStorage.setItem('celaje.sel', '"t1"'); setTimeout(() => location.reload(), 100); return true;`, [q]);
+            await sleep(15000);
+            await js(`for (const b of document.querySelectorAll('button')) if (b.offsetParent && /^(Ahora no|Cerrar|✕|×)$/.test(b.textContent.trim())) b.click(); const n = document.getElementById('novSheet'); if (n && !n.hidden) n.querySelector('button').click(); document.querySelector('button[data-tab="cielo"]').click(); return true;`);
+            await sleep(6000);
+            log('tarjeta:', await js(`return document.getElementById('iss').innerText.slice(0, 120).replace(/\\n/g, ' ');`), '· botón:', await js(`const b = document.getElementById('issMapa'); if (b) b.click(); return !!b;`));
+            await sleep(3500); captura('estacion-recorrido-1'); await sleep(3500); captura('estacion-recorrido-2'); await sleep(6000); captura('estacion-quieta');
+            await js(`const D = Date, off = arguments[0] - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; document.getElementById('skyNow').click(); return true;`, [q.f + 60000]);
+            await sleep(1500); captura('estacion-directo-1'); log('hora del mapa:', await js(`return document.getElementById('skyTime').textContent;`)); await sleep(25000); captura('estacion-directo-2');
+            log('hora del mapa 25 s después:', await js(`return document.getElementById('skyTime').textContent;`));
+          }
+          log('Errores de la página:', JSON.stringify(await js('return window.__err || [];')));
+        } catch (e) { log('estación falló:', e.message.slice(0, 300)); }
       }
       // El altavoz de las tarjetas (28/12/2026): se toca de verdad (Safari no deja hablar sin un toque), y se apunta lo que
       // dice y cuándo empieza y acaba cada voz
